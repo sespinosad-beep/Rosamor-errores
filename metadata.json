@@ -1,0 +1,6 @@
+{
+  "name": "Rosamor Control Taller",
+  "description": "Asistente técnico de tarifas Excel, alertas de fabricación, calculadoras, revisión de pedidos e incidencias para los catálogos Iris 2.0 y Noa Rosamor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

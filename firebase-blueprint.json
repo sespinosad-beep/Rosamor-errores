@@ -1,0 +1,398 @@
+{
+  "entities": {
+    "UserPreference": {
+      "title": "UserPreference",
+      "description": "Preferencias técnicas de trabajo del usuario autenticado (catálogo activo y zona de conversión).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario autenticado.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeCatalog": {
+          "type": "string",
+          "description": "Catálogo activo seleccionado.",
+          "enum": ["iris", "noa"]
+        },
+        "defaultZone": {
+          "type": "string",
+          "description": "Zona geográfica predeterminada para conversión de puntos a euros.",
+          "enum": ["madrid_sur", "madrid_norte", "baleares", "canarias"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de creación."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de última actualización."
+        }
+      },
+      "required": ["ownerId", "activeCatalog", "defaultZone", "createdAt", "updatedAt"]
+    },
+    "ExcelImport": {
+      "title": "ExcelImport",
+      "description": "Registro de una importación de tarifa desde archivo Excel o CSV vinculada a un catálogo.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "catalogId": {
+          "type": "string",
+          "enum": ["iris", "noa"]
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "sheetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "rowCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "catalogId", "fileName", "sheetName", "rowCount", "createdAt"]
+    },
+    "TariffItem": {
+      "title": "TariffItem",
+      "description": "Artículo de tarifa importado desde Excel para consulta de precios, medidas, acabados e incrementos.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "importId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "catalogId": {
+          "type": "string",
+          "enum": ["iris", "noa"]
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "dimensions": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "points": {
+          "type": "number"
+        },
+        "basePrice": {
+          "type": "number"
+        },
+        "finishes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "combinations": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "surcharges": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "accessories": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "importId", "catalogId", "reference", "name", "category", "points", "createdAt", "updatedAt"]
+    },
+    "OrderReview": {
+      "title": "OrderReview",
+      "description": "Pedido en revisión técnica con checklist bloqueante de fabricación y carga.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "catalogId": {
+          "type": "string",
+          "enum": ["iris", "noa"]
+        },
+        "zoneId": {
+          "type": "string",
+          "enum": ["madrid_sur", "madrid_norte", "baleares", "canarias"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["en_revision", "revisado"]
+        },
+        "hasDrawingAttached": {
+          "type": "boolean"
+        },
+        "colorsSummary": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "packageCount": {
+          "type": "number"
+        },
+        "checkedIds": {
+          "type": "array",
+          "description": "Lista acotada de identificadores de verificación completados (máx. 40)."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "orderCode", "clientName", "catalogId", "zoneId", "status", "hasDrawingAttached", "packageCount", "checkedIds", "createdAt", "updatedAt"]
+    },
+    "OrderLine": {
+      "title": "OrderLine",
+      "description": "Línea de artículo incluida en un pedido en revisión con su configuración técnica.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unitPoints": {
+          "type": "number"
+        },
+        "extraPoints": {
+          "type": "number"
+        },
+        "ledSelected": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "hangingHardware": {
+          "type": "boolean"
+        },
+        "isSpecialCut": {
+          "type": "boolean"
+        },
+        "cutBodyDetail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "hasDrawerDivider": {
+          "type": "boolean"
+        },
+        "shelfDepthCm": {
+          "type": "number"
+        },
+        "isSlidingWardrobe": {
+          "type": "boolean"
+        },
+        "hasDrawerFloor": {
+          "type": "boolean"
+        },
+        "doorWoodToGlassSwap": {
+          "type": "boolean"
+        },
+        "isSpecialRevestimiento": {
+          "type": "boolean"
+        },
+        "specialDepthCm": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "orderId", "reference", "name", "quantity", "unitPoints", "extraPoints", "hangingHardware", "isSpecialCut", "hasDrawerDivider", "isSlidingWardrobe", "hasDrawerFloor", "createdAt"]
+    },
+    "Incident": {
+      "title": "Incident",
+      "description": "Incidencia registrada con causa raíz y solución para seguimiento semanal de los viernes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "catalogId": {
+          "type": "string",
+          "enum": ["iris", "noa"]
+        },
+        "orderCode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "errorCategory": {
+          "type": "string",
+          "enum": [
+            "cantidades_incorrectas",
+            "olvido_led_panel",
+            "diferencia_presupuesto_fabricacion",
+            "medidas_estantes_costados_divisores",
+            "cajoneras_especiales_huecos",
+            "accesorios_herrajes_olvidados",
+            "duplicidad_etiquetas_blancas",
+            "bultos_carga_pedidos"
+          ]
+        },
+        "cause": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "solution": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "incidentDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "weekKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-W\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["abierta", "resuelta"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "catalogId", "errorCategory", "cause", "solution", "incidentDate", "weekKey", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreference" },
+      "description": "Preferencias del usuario autenticado (catálogo activo y zona geográfica)."
+    },
+    "/excelImports/{importId}": {
+      "schema": { "$ref": "#/entities/ExcelImport" },
+      "description": "Historial de cargas de archivos Excel por catálogo."
+    },
+    "/tariffItems/{itemId}": {
+      "schema": { "$ref": "#/entities/TariffItem" },
+      "description": "Artículos importados de tarifas Excel sincronizados en la nube."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderReview" },
+      "description": "Pedidos en revisión técnica con checklist bloqueante."
+    },
+    "/orders/{orderId}/lines/{lineId}": {
+      "schema": { "$ref": "#/entities/OrderLine" },
+      "description": "Líneas técnicas de pedido vinculadas a un pedido en revisión."
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Registro de incidencias y soluciones para revisión de los viernes."
+    }
+  }
+}
