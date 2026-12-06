@@ -9,7 +9,13 @@ import { OrderReviewView } from './components/OrderReviewView';
 import { TariffsView } from './components/TariffsView';
 import { AppView, TopBar } from './components/TopBar';
 import { WorkspaceBar } from './components/WorkspaceBar';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import {
+  auth,
+  checkGoogleRedirectResult,
+  formatGoogleAuthError,
+  signInWithGoogle,
+  signOutUser,
+} from './firebase';
 import {
   addOrderLine,
   createIncident,
@@ -62,6 +68,9 @@ function WorkspaceApp() {
   const [authMessage, setAuthMessage] = useState<string>('');
 
   useEffect(() => {
+    void checkGoogleRedirectResult().catch((err) => {
+      setAuthMessage(formatGoogleAuthError(err));
+    });
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
@@ -126,8 +135,8 @@ function WorkspaceApp() {
     setAuthMessage('');
     try {
       await signInWithGoogle();
-    } catch {
-      setAuthMessage('No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo.');
+    } catch (err) {
+      setAuthMessage(formatGoogleAuthError(err));
     }
   };
 
@@ -211,8 +220,15 @@ function WorkspaceApp() {
 
       {authMessage && (
         <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4">
-          <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-800">
-            {authMessage}
+          <div className="p-3 bg-red-50 border border-red-200 rounded text-xs text-red-900 flex items-start justify-between gap-3">
+            <span>{authMessage}</span>
+            <button
+              type="button"
+              onClick={() => setAuthMessage('')}
+              className="font-semibold text-red-700 hover:text-red-900 shrink-0 cursor-pointer"
+            >
+              Cerrar
+            </button>
           </div>
         </div>
       )}
