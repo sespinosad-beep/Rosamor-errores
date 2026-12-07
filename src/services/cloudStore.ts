@@ -120,7 +120,7 @@ export function subscribeTariffItems(
   const q = query(
     collection(db, path),
     where('ownerId', '==', uid),
-    limit(1000)
+    limit(5000)
   );
   return onSnapshot(
     q,
@@ -161,13 +161,14 @@ export async function importExcelBatch(
 ): Promise<string> {
   const importId = cleanId(`imp_${catalogId}_${Date.now()}`);
   const importRef = doc(db, 'excelImports', importId);
+  const itemsToSave = items.slice(0, 5000);
   try {
     await setDoc(importRef, {
       ownerId: uid,
       catalogId,
       fileName: fileName.slice(0, 180) || 'tarifa.xlsx',
       sheetName: sheetName.slice(0, 120) || 'Hoja1',
-      rowCount: Math.min(items.length, 5000),
+      rowCount: itemsToSave.length,
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -176,8 +177,8 @@ export async function importExcelBatch(
 
   // Write tariffItems in chunks of 400 (Firestore batch limit is 500)
   const chunkSize = 400;
-  for (let offset = 0; offset < items.length; offset += chunkSize) {
-    const chunk = items.slice(offset, offset + chunkSize);
+  for (let offset = 0; offset < itemsToSave.length; offset += chunkSize) {
+    const chunk = itemsToSave.slice(offset, offset + chunkSize);
     const batch = writeBatch(db);
     chunk.forEach((item, idx) => {
       const itemId = cleanId(`${importId}_${offset + idx}`);
@@ -218,17 +219,19 @@ export async function importExcelBatch(
 export async function deleteExcelImport(uid: string, importId: string): Promise<void> {
   const path = `tariffItems`;
   try {
-    const q = query(
-      collection(db, path),
-      where('ownerId', '==', uid),
-      where('importId', '==', importId),
-      limit(500)
-    );
-    const snap = await getDocs(q);
-    if (!snap.empty) {
+    while (true) {
+      const q = query(
+        collection(db, path),
+        where('ownerId', '==', uid),
+        where('importId', '==', importId),
+        limit(400)
+      );
+      const snap = await getDocs(q);
+      if (snap.empty) break;
       const batch = writeBatch(db);
       snap.docs.forEach((d) => batch.delete(d.ref));
       await batch.commit();
+      if (snap.size < 400) break;
     }
     await deleteDoc(doc(db, 'excelImports', importId));
   } catch (error) {

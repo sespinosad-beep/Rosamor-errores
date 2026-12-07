@@ -1,4 +1,5 @@
 import { CatalogId, CatalogItem } from '../types/catalog';
+import { EXTRACTED_PDF_ITEMS } from './extractedPdfCatalog';
 
 export interface CatalogTechSpecs {
   id: CatalogId;
@@ -301,7 +302,7 @@ export function recommendIrisRevestimiento(params: {
   };
 }
 
-export const SEED_CATALOG_ITEMS: CatalogItem[] = [
+const CURATED_SEED_ITEMS: CatalogItem[] = [
   // ======================== IRIS 2.0 (SALONES) ========================
   {
     id: 'seed-iris-ir1001',
@@ -837,4 +838,15 @@ export const SEED_CATALOG_ITEMS: CatalogItem[] = [
     source: 'base_pdf',
     flags: { isWardrobe: true, supportsDrawerDivider: true, defaultShelfDepthCm: 46.5 },
   },
+];
+
+const curatedKeys = new Set(
+  CURATED_SEED_ITEMS.map((item) => `${item.catalogId}:${item.reference.toUpperCase()}`)
+);
+
+export const SEED_CATALOG_ITEMS: CatalogItem[] = [
+  ...CURATED_SEED_ITEMS,
+  ...EXTRACTED_PDF_ITEMS.filter(
+    (item) => !curatedKeys.has(`${item.catalogId}:${item.reference.toUpperCase()}`)
+  ),
 ];

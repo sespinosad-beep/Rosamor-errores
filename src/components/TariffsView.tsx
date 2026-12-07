@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -55,6 +55,11 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
   const [selectedId, setSelectedId] = useState<string>('');
   const [itemConfig, setItemConfig] = useState<ItemConfigState | null>(null);
   const [addedToast, setAddedToast] = useState<string>('');
+  const [visibleLimit, setVisibleLimit] = useState<number>(150);
+
+  useEffect(() => {
+    setVisibleLimit(150);
+  }, [activeCatalog, searchQuery, sourceFilter, categoryFilter]);
 
   const catalogItems = useMemo(() => {
     const base = SEED_CATALOG_ITEMS.filter((i) => i.catalogId === activeCatalog);
@@ -207,7 +212,7 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <Upload className="w-4 h-4" />
-            Importar tarifa Excel
+            Importar tarifa Excel / PDF
           </button>
         </div>
 
@@ -303,14 +308,14 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                 No hay artículos que coincidan con tu búsqueda
               </p>
               <p className="text-xs text-slate-600">
-                Prueba otra referencia o importa tus hojas Excel de {activeCatalog === 'iris' ? 'Iris 2.0' : 'Noa Rosamor'}.
+                Prueba otra referencia o importa tus archivos Excel o PDF de {activeCatalog === 'iris' ? 'Iris 2.0' : 'Noa Rosamor'}.
               </p>
               <button
                 type="button"
                 onClick={onOpenExcelModal}
                 className="px-4 py-2 text-xs font-semibold text-white bg-[#0369A1] rounded-md hover:bg-[#075985] cursor-pointer"
               >
-                Importar tarifa Excel
+                Importar tarifa Excel / PDF
               </button>
             </div>
           ) : (
@@ -325,7 +330,7 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {filteredItems.map((item) => {
+                  {filteredItems.slice(0, visibleLimit).map((item) => {
                     const isSelected = selectedItem?.id === item.id;
                     const price =
                       item.basePrice && item.points === 0
@@ -347,7 +352,7 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                           <div className="text-[11px] text-slate-500 mt-0.5">
                             {item.category}
                             {item.dimensions ? ` · ${item.dimensions}` : ''}
-                            {item.source === 'excel' ? ' · Excel' : ''}
+                            {item.source === 'excel' ? ' · Importada' : ''}
                           </div>
                         </td>
                         <td className="px-3.5 py-2.5 font-mono tabular-nums text-right text-slate-700 whitespace-nowrap align-top">
@@ -361,6 +366,29 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                   })}
                 </tbody>
               </table>
+              {filteredItems.length > visibleLimit && (
+                <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-mono tabular-nums text-slate-600">
+                    Mostrando {Math.min(visibleLimit, filteredItems.length)} de {filteredItems.length} referencias
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit((prev) => prev + 250)}
+                      className="px-3 py-1.5 font-semibold text-[#0369A1] bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                    >
+                      Cargar 250 más
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleLimit(filteredItems.length)}
+                      className="px-3 py-1.5 font-semibold text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                    >
+                      Ver todas ({filteredItems.length})
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { FileSpreadsheet, Upload, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FileSpreadsheet, FileText, Upload, X } from 'lucide-react';
 import { CatalogId, CatalogItem } from '../types/catalog';
 import {
+  ALL_SHEETS_KEY,
   ExcelColumnMapping,
   mapRowsToTariffItems,
   ParsedExcelPreview,
@@ -9,6 +10,7 @@ import {
   parseExcelSheet,
   suggestColumnMapping,
 } from '../utils/excelParser';
+import { parsePdfTariffFile } from '../utils/pdfParser';
 
 interface ExcelImportModalProps {
   isOpen: boolean;
@@ -52,6 +54,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   const [preview, setPreview] = useState<ParsedExcelPreview | null>(null);
   const [mapping, setMapping] = useState<ExcelColumnMapping | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [isReadingFile, setIsReadingFile] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -60,28 +63,42 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     }
   }, [isOpen, activeCatalog]);
 
+  const mappedItemsPreview = useMemo(() => {
+    if (!preview || !mapping) return [];
+    return mapRowsToTariffItems(preview.rows, mapping, targetCatalog, 'preview');
+  }, [preview, mapping, targetCatalog]);
+
   if (!isOpen) return null;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setErrorMsg('');
+    setIsReadingFile(true);
     try {
-      const parsed = await parseExcelFile(file);
+      const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+      const parsed = isPdf ? await parsePdfTariffFile(file) : await parseExcelFile(file);
       if (parsed.rows.length === 0) {
-        setErrorMsg('La hoja seleccionada no contiene filas de datos.');
+        setErrorMsg(
+          isPdf
+            ? 'No se detectaron referencias válidas en este PDF (verifica que el PDF tenga texto seleccionable).'
+            : 'El archivo seleccionado no contiene filas de datos.'
+        );
         return;
       }
       setSelectedFile(file);
       setPreview(parsed);
       setMapping(suggestColumnMapping(parsed.headers));
     } catch {
-      setErrorMsg('No se pudo leer el archivo. Usa formato .xlsx, .xls o .csv válido.');
+      setErrorMsg('No se pudo leer el archivo. Usa formato .xlsx, .xls, .csv o .pdf válido.');
+    } finally {
+      setIsReadingFile(false);
     }
   };
 
   const handleSheetChange = async (sheetName: string) => {
-    if (!selectedFile || !preview) return;
+    if (!selectedFile || !preview || preview.fileType === 'pdf') return;
+    setIsReadingFile(true);
     try {
       const { headers, rows } = await parseExcelSheet(selectedFile, sheetName);
       setPreview({ ...preview, activeSheet: sheetName, headers, rows });
@@ -89,6 +106,8 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       setErrorMsg('');
     } catch {
       setErrorMsg('Error al cambiar de pestaña en el archivo Excel.');
+    } finally {
+      setIsReadingFile(false);
     }
   };
 
@@ -96,10 +115,6 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     if (!preview || !mapping) return;
     if (!isAuthenticated) {
       onRequestSignIn();
-      return;
-    }
-    if (!mapping.reference && !mapping.name) {
-      setErrorMsg('Asigna al menos la columna de Referencia o Nombre antes de importar.');
       return;
     }
     const mappedItems = mapRowsToTariffItems(preview.rows, mapping, targetCatalog, 'pending');
@@ -110,7 +125,11 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     setIsSaving(true);
     setErrorMsg('');
     try {
-      await onConfirmImport(targetCatalog, preview.fileName, preview.activeSheet, mappedItems);
+      const sheetLabel =
+        preview.activeSheet === ALL_SHEETS_KEY
+          ? `Todas las hojas (${preview.sheetNames.length})`
+          : preview.activeSheet;
+      await onConfirmImport(targetCatalog, preview.fileName, sheetLabel, mappedItems);
       setSelectedFile(null);
       setPreview(null);
       setMapping(null);
@@ -132,9 +151,13 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       <div className="bg-white border border-slate-200 rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="w-5 h-5 text-[#0369A1]" />
+            {preview?.fileType === 'pdf' ? (
+              <FileText className="w-5 h-5 text-[#0369A1]" />
+            ) : (
+              <FileSpreadsheet className="w-5 h-5 text-[#0369A1]" />
+            )}
             <h2 id="excel-modal-title" className="text-base font-bold text-slate-900">
-              Importar tarifa desde Excel (.xlsx, .xls, .csv)
+              Importar tarifa completa desde Excel o PDF (.xlsx, .xls, .csv, .pdf)
             </h2>
           </div>
           <button
@@ -182,14 +205,20 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Archivo de tarifa Excel
+                Archivo de tarifa (Excel o PDF completo)
               </label>
               <label className="flex items-center justify-center gap-2 px-4 py-2 border border-dashed border-slate-400 rounded-md bg-slate-50 hover:bg-slate-100 cursor-pointer text-xs font-semibold text-slate-800">
                 <Upload className="w-4 h-4 text-[#0369A1]" />
-                <span>{preview ? preview.fileName : 'Seleccionar archivo .xlsx / .xls / .csv'}</span>
+                <span>
+                  {isReadingFile
+                    ? 'Leyendo todas las páginas/hojas...'
+                    : preview
+                      ? preview.fileName
+                      : 'Seleccionar .xlsx / .xls / .csv / .pdf'}
+                </span>
                 <input
                   type="file"
-                  accept=".xlsx,.xls,.csv"
+                  accept=".xlsx,.xls,.csv,.pdf,application/pdf"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -208,21 +237,32 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
               {/* Sheet selector + Summary */}
               <div className="flex flex-wrap items-center justify-between gap-4 py-3 border-y border-slate-200 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-700">Hoja Excel:</span>
-                  <select
-                    value={preview.activeSheet}
-                    onChange={(e) => handleSheetChange(e.target.value)}
-                    className="border border-slate-300 rounded px-2.5 py-1 text-xs bg-white"
-                  >
-                    {preview.sheetNames.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="font-semibold text-slate-700">
+                    {preview.fileType === 'pdf' ? 'Origen PDF:' : 'Hoja Excel:'}
+                  </span>
+                  {preview.fileType === 'pdf' ? (
+                    <span className="font-medium text-slate-900">{preview.activeSheet}</span>
+                  ) : (
+                    <select
+                      value={preview.activeSheet}
+                      onChange={(e) => handleSheetChange(e.target.value)}
+                      className="border border-slate-300 rounded px-2.5 py-1 text-xs bg-white"
+                    >
+                      {preview.sheetNames.length > 1 && (
+                        <option value={ALL_SHEETS_KEY}>
+                          Todas las hojas ({preview.sheetNames.length} pestañas completas)
+                        </option>
+                      )}
+                      {preview.sheetNames.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
-                <span className="font-mono tabular-nums text-slate-600">
-                  {preview.rows.length} filas detectadas · {preview.headers.length} columnas
+                <span className="font-mono tabular-nums text-slate-700 font-semibold">
+                  {mappedItemsPreview.length} referencias listas · {preview.rows.length} filas leídas
                 </span>
               </div>
 
@@ -244,7 +284,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                         }
                         className="w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white text-slate-900"
                       >
-                        <option value="">-- No asignada --</option>
+                        <option value="">-- Detección automática / No asignada --</option>
                         {preview.headers.map((h) => (
                           <option key={h} value={h}>
                             {h}
@@ -259,7 +299,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
               {/* Preview table */}
               <div>
                 <h3 className="text-xs font-bold text-slate-900 mb-2">
-                  Vista previa de las primeras 4 filas
+                  Vista previa de las primeras 5 referencias extraídas
                 </h3>
                 <div className="overflow-x-auto border border-slate-200 rounded">
                   <table className="w-full text-left text-xs">
@@ -273,22 +313,18 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {preview.rows.slice(0, 4).map((row, idx) => (
+                      {mappedItemsPreview.slice(0, 5).map((item, idx) => (
                         <tr key={idx}>
-                          <td className="px-3 py-2 font-mono text-slate-900">
-                            {mapping.reference ? String(row[mapping.reference] ?? '') : '—'}
+                          <td className="px-3 py-2 font-mono font-semibold text-slate-900">
+                            {item.reference}
                           </td>
-                          <td className="px-3 py-2 text-slate-800">
-                            {mapping.name ? String(row[mapping.name] ?? '') : '—'}
-                          </td>
-                          <td className="px-3 py-2 text-slate-600">
-                            {mapping.category ? String(row[mapping.category] ?? '') : 'Tarifa Excel'}
-                          </td>
+                          <td className="px-3 py-2 text-slate-800">{item.name}</td>
+                          <td className="px-3 py-2 text-slate-600">{item.category}</td>
                           <td className="px-3 py-2 font-mono text-slate-600">
-                            {mapping.dimensions ? String(row[mapping.dimensions] ?? '') : '—'}
+                            {item.dimensions || '—'}
                           </td>
                           <td className="px-3 py-2 font-mono tabular-nums text-right text-slate-900">
-                            {mapping.points ? String(row[mapping.points] ?? '0') : '0'}
+                            {item.points}
                           </td>
                         </tr>
                       ))}
@@ -303,8 +339,8 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
           <p className="text-xs text-slate-600">
             {isAuthenticated
-              ? 'Se guardará en tu nube privada bajo el catálogo elegido.'
-              : 'Inicia sesión con Google para guardar tus tarifas Excel en la nube.'}
+              ? 'Se guardarán todas las referencias en tu nube privada bajo el catálogo elegido.'
+              : 'Inicia sesión con Google para guardar tus tarifas Excel o PDF en la nube.'}
           </p>
           <div className="flex items-center gap-3">
             <button
@@ -316,11 +352,13 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
             </button>
             <button
               type="button"
-              disabled={!preview || isSaving}
+              disabled={!preview || mappedItemsPreview.length === 0 || isSaving || isReadingFile}
               onClick={handleSave}
               className="px-4 py-2 text-xs font-semibold text-white bg-[#0369A1] rounded-md hover:bg-[#075985] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              {isSaving ? 'Guardando en la nube...' : 'Guardar tarifa en catálogo'}
+              {isSaving
+                ? `Guardando ${mappedItemsPreview.length} refs...`
+                : `Guardar ${mappedItemsPreview.length > 0 ? mappedItemsPreview.length + ' ' : ''}referencias`}
             </button>
           </div>
         </div>
