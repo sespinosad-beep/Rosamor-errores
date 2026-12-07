@@ -26,13 +26,18 @@ export const TopBar: React.FC<TopBarProps> = ({
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single-line Brand Wordmark */}
+        {/* Zone 1: Scaled Brand Logo */}
         <button
           type="button"
           onClick={() => onNavigate('tariffs')}
-          className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer hover:text-[#0369A1] transition-colors"
+          aria-label="Rosamor Mobiliario — Inicio"
+          className="flex items-center shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] rounded"
         >
-          Rosamor Control
+          <img
+            src="https://mueblesrosamor.com/wp-content/uploads/2022/06/Rosamor-Mobiliario.svg"
+            alt="Rosamor Mobiliario"
+            className="h-8 sm:h-9 w-auto max-w-[180px] object-contain block"
+          />
         </button>
 
         {/* Zone 2: 5 concise single-line navigation links */}
