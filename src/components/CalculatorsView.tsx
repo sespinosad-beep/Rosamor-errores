@@ -292,6 +292,16 @@ export const CalculatorsView: React.FC<CalculatorsViewProps> = ({
               </div>
             )}
 
+            {[63, 101, 121, 142].includes(ledPreset) && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded flex items-start gap-2 text-red-900">
+                <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">AVISO CRÍTICO PANELES:</span>{' '}
+                  En todos los paneles indicar siempre la <span className="font-bold">dirección de la veta</span>. En paneles centrales y laterales alistonados (PAC/PAL) confirmar si llevan <span className="font-bold">LED, marco trasero y rebaje de rodapié</span>.
+                </div>
+              </div>
+            )}
+
             {/* Result table across all 4 zones */}
             <div className="border border-slate-200 rounded overflow-hidden">
               <table className="w-full text-xs">

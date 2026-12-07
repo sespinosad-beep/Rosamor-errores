@@ -127,6 +127,28 @@ export const OrderReviewView: React.FC<OrderReviewViewProps> = ({
     const hasSlidingLine = activeOrderLines.some((l) => l.isSlidingWardrobe);
     const hasCrystalDoorLine = activeOrderLines.some((l) => l.doorWoodToGlassSwap);
     const hasSpecialRevLine = activeOrderLines.some((l) => l.isSpecialRevestimiento);
+    const hasPanelLine = activeOrderLines.some((l) =>
+      /\b(pac|pal|pl|pr)\b|panel/i.test(`${l.reference} ${l.name}`)
+    );
+    const hasAlistonadoLine = activeOrderLines.some((l) =>
+      /\b(pac|pal)\b|alistonado/i.test(`${l.reference} ${l.name}`)
+    );
+
+    items.push({
+      id: 'chk_panel_grain',
+      label: 'AVISO CRÍTICO: Dirección de la veta indicada en TODOS los paneles',
+      detail:
+        'Comprobar obligatoriamente que todo panel (PAC, PAL, PL, PR) lleva indicada la dirección de la veta (vertical u horizontal) en el croquis.',
+      blocking: hasPanelLine,
+    });
+
+    items.push({
+      id: 'chk_panel_alistonado_extras',
+      label: 'Paneles centrales y laterales alistonados (PAC/PAL): LED, marco trasero y rebaje de rodapié',
+      detail:
+        'Confirmar expresamente si el panel alistonado lleva iluminación LED, marco trasero y rebaje de rodapié.',
+      blocking: hasAlistonadoLine,
+    });
 
     if (hasCrystalDoorLine || activeCatalog === 'iris') {
       items.push({
@@ -205,6 +227,11 @@ export const OrderReviewView: React.FC<OrderReviewViewProps> = ({
       if (line.isSpecialRevestimiento && !activeOrder.checkedIds.includes('chk_revestimiento_dividers')) {
         missing.push(
           `Línea ${line.reference}: verificar que los separadores sean de la medida del revestimiento${line.specialDepthCm ? ` (fondo ${line.specialDepthCm} cm)` : ''}.`
+        );
+      }
+      if (line.notes && line.notes.includes('Veta: POR INDICAR')) {
+        missing.push(
+          `Línea ${line.reference}: indicar obligatoriamente la dirección de la veta del panel (Vertical u Horizontal).`
         );
       }
     }
@@ -501,6 +528,9 @@ export const OrderReviewView: React.FC<OrderReviewViewProps> = ({
                           details.push(
                             line.hasDrawerFloor ? 'Suelo cajonera OK' : 'FALTA SUELO CAJONERA'
                           );
+                        }
+                        if (line.notes && line.notes.includes('Veta:')) {
+                          details.push(line.notes.split('|')[0].trim());
                         }
                         return (
                           <tr key={line.id}>

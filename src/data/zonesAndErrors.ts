@@ -63,25 +63,25 @@ export const COMMON_ERRORS: CommonErrorGuide[] = [
   {
     id: 'olvido_led_panel',
     number: '02',
-    title: 'Olvidar indicar iluminación LED en paneles y cabezales',
+    title: 'Olvidar LED, marco trasero, rodapié o veta en paneles y cabezales',
     summary:
-      'Omitir en el pedido si un panel (PAC, PAL, PL, PR), vitrina, suplemento TV o cabezal lleva barra LED, focos o sensor.',
+      'Omitir en el pedido si un panel central/lateral alistonado (PAC, PAL) quiere LED, marco trasero o rebaje de rodapié, o no indicar la dirección de la veta en cualquier panel.',
     whatToCheck: [
-      'En paneles Iris 2.0 y Noa (PAC, PAL, PL, PR), comprobar si lleva 1L, 2L, 3L, 4L o 2 focos LED y su posición.',
-      'En cabezales Noa, verificar si el modelo admite barra LED, doble barra o sensor exterior y confirmarlo con el cliente.',
-      'En vitrinas Iris 2.0, confirmar si lleva barra de LED embutida y si va con transformador o sensor.',
+      'En paneles alistonados centrales (PAC) y laterales (PAL), confirmar siempre si quieren: (1) iluminación LED (1L–4L), (2) marco trasero y (3) rebaje de rodapié.',
+      'AVISO CRÍTICO: En TODOS los paneles (PAC, PAL, PL, PR), comprobar que está indicada de forma visible la DIRECCIÓN DE LA VETA (vertical u horizontal).',
+      'En cabezales Noa y vitrinas Iris 2.0, verificar barra LED, focos o sensor exterior y confirmarlo con el cliente.',
     ],
     howToAvoid: [
-      'No cerrar ningún presupuesto con panel o cabezal sin marcar explícitamente "Con LED (tipo)" o "Sin LED".',
+      'No cerrar ningún pedido con panel alistonado PAC/PAL sin confirmar LED, marco trasero y rebaje de rodapié.',
+      'Anotar siempre en el croquis y en las notas del pedido la dirección de la veta del panel (vertical u horizontal).',
       'Sumar los puntos de incremento LED en la calculadora antes de dar precio definitivo al cliente.',
-      'Anotar en el dibujo la salida de cable y el lado de los interruptores o sensores exteriores.',
     ],
     whatToDoIfHappens: [
-      'Comprobar si el mecanizado del panel o cabezal permite añadir regleta LED exterior o kit de superficie.',
-      'Si requiere mecanizado oculto en tablero alistonado o marco trasero, solicitar modificación a fábrica cuanto antes.',
-      'Documentar qué referencia de panel/cabezal originó el olvido para reforzar la alerta.',
+      'Si el panel ya entró en corte sin dirección de veta o sin rebaje de rodapié, avisar de inmediato a fábrica antes del mecanizado.',
+      'Si requiere marco trasero o mecanizado LED en tablero alistonado, solicitar rectificación urgente indicando el código PAC/PAL.',
+      'Documentar qué referencia de panel originó el olvido para reforzar la alerta.',
     ],
-    relatedToolLabel: 'Consultar tarifas y alertas LED',
+    relatedToolLabel: 'Consultar tarifas y alertas de paneles',
     relatedView: 'tariffs',
   },
   {
@@ -92,11 +92,12 @@ export const COMMON_ERRORS: CommonErrorGuide[] = [
       'Discrepancias en acabados, espesores, tiradores, sentidos de apertura, suplementos de corte o tarifas por zona.',
     whatToCheck: [
       'Confirmar los 3 códigos obligatorios de color en Iris (1 Casco interno, 2 Frentes, 3 Revestimiento externo).',
+      'En TODOS los paneles, verificar la dirección de la veta indicada (vertical u horizontal) como dato crítico de fabricación.',
       'Verificar que el factor de zona aplicado (1,30 / 1,33 / 1,36) coincide con el destino real del pedido.',
       'Comprobar que todas las reducciones, cajeados (+30%/+40% o +105 pts) y herrajes están incluidos en el precio.',
     ],
     howToAvoid: [
-      'Adjuntar siempre el dibujo acotado obligatorio con colores, aperturas y tiradores anotados.',
+      'Adjuntar siempre el dibujo acotado obligatorio con colores, dirección de veta en paneles, aperturas y tiradores anotados.',
       'Usar la calculadora técnica para sumar incrementos especiales antes de enviar el presupuesto.',
       'No cambiar verbalmente un acabado o medida sin actualizar tanto el croquis como la hoja de pedido.',
     ],

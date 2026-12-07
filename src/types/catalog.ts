@@ -44,6 +44,7 @@ export interface SmartAlert {
 export interface ItemTechFlags {
   isCabezal?: boolean;
   isPanel?: boolean;
+  isAlistonadoPanel?: boolean;
   hasLedOption?: boolean;
   ledOptionsSummary?: string;
   hasHangingHardwareOption?: boolean;
@@ -97,6 +98,9 @@ export interface ItemConfigState {
   wantsWoodToGlassDoor: boolean;
   isSpecialRevestimiento: boolean;
   specialDepthCm: number;
+  panelRearFrame: boolean;
+  panelBaseboardCut: boolean;
+  panelGrainDirection: 'vertical' | 'horizontal' | '';
   quantity: number;
 }
 

@@ -27,6 +27,11 @@ export function inferItemTraits(item: CatalogItem) {
     /\b(pac|pal|pl|pr)\b/.test(haystack) ||
     haystack.includes('panel');
 
+  const isAlistonadoPanel =
+    Boolean(f.isAlistonadoPanel) ||
+    /\b(pac|pal)\b/.test(haystack) ||
+    haystack.includes('alistonado');
+
   const hasLedOption =
     f.hasLedOption ||
     isCabezal ||
@@ -127,6 +132,7 @@ export function inferItemTraits(item: CatalogItem) {
   return {
     isCabezal,
     isPanel,
+    isAlistonadoPanel,
     hasLedOption,
     hasHangingHardwareOption,
     hangingHardwareForbidden,
@@ -159,6 +165,9 @@ export function getDefaultItemConfig(item: CatalogItem): ItemConfigState {
     wantsWoodToGlassDoor: traits.isCrystalDoorDefault,
     isSpecialRevestimiento: false,
     specialDepthCm: 46,
+    panelRearFrame: false,
+    panelBaseboardCut: false,
+    panelGrainDirection: '',
     quantity: 1,
   };
 }
@@ -261,19 +270,44 @@ export function evaluateItemAlerts(item: CatalogItem, config: ItemConfigState): 
     });
   }
 
-  // 2. LED en Paneles (Iris 2.0 y Noa) + Vitrinas / Suplementos
+  // 2. Paneles (todos: DIRECCIÓN DE LA VETA crítico; centrales/laterales alistonados: LED, marco trasero y rebaje de rodapié)
   if (traits.isPanel) {
     alerts.push({
-      id: 'alert-panel-led',
-      severity: config.wantsLed ? 'info' : 'warning',
-      title: 'Panel: confirmar iluminación LED, marco trasero y rodapié',
+      id: 'alert-panel-grain-direction',
+      severity: 'critical',
+      title: 'AVISO CRÍTICO E IMPORTANTE · Indicar DIRECCIÓN DE LA VETA del panel',
       message:
-        item.flags?.ledOptionsSummary ||
-        'Verificar si el panel lleva tiras LED (1L +63, 2L +101, 3L +121, 4L +142 pts o focos +46 pts) y especificar posición en el croquis.',
-      actionHint:
-        'Comprueba también si necesita marco trasero y rebaje de rodapié antes de pasarlo a fábrica.',
-      errorCategory: 'olvido_led_panel',
+        'En TODOS los paneles (lisos, rayados o alistonados centrales/laterales) es obligatorio indicar de forma expresa la DIRECCIÓN DE LA VETA (vertical u horizontal) en el croquis y el pedido.',
+      actionHint: config.panelGrainDirection
+        ? `Dirección de la veta seleccionada: ${config.panelGrainDirection.toUpperCase()}. Anotarlo claramente en el dibujo acotado.`
+        : 'Selecciona si la veta va en sentido VERTICAL u HORIZONTAL antes de añadir el panel al pedido.',
+      errorCategory: 'diferencia_presupuesto_fabricacion',
     });
+
+    if (traits.isAlistonadoPanel) {
+      alerts.push({
+        id: 'alert-panel-alistonado-extras',
+        severity: 'warning',
+        title: 'Panel alistonado central/lateral (PAC/PAL): avisar si quieren LED, MARCO TRASERO y REBAJE DE RODAPIÉ',
+        message:
+          item.flags?.ledOptionsSummary
+            ? `Confirmar obligatoriamente con el cliente si lleva: (1) Iluminación LED (${item.flags.ledOptionsSummary}), (2) Marco trasero y (3) Rebaje de rodapié.`
+            : 'Confirmar obligatoriamente si el panel alistonado lleva: (1) Iluminación LED (1L–4L), (2) Marco trasero y (3) Rebaje de rodapié.',
+        actionHint: `Estado actual · LED: ${config.wantsLed ? 'Sí' : 'No/Por confirmar'} · Marco trasero: ${config.panelRearFrame ? 'Sí' : 'No'} · Rebaje rodapié: ${config.panelBaseboardCut ? 'Sí' : 'No'}.`,
+        errorCategory: 'olvido_led_panel',
+      });
+    } else {
+      alerts.push({
+        id: 'alert-panel-led',
+        severity: config.wantsLed ? 'info' : 'warning',
+        title: 'Panel: confirmar iluminación LED, marco trasero y rebaje de rodapié',
+        message:
+          item.flags?.ledOptionsSummary ||
+          'Verificar si el panel lleva tiras LED (1L +63, 2L +101, 3L +121, 4L +142 pts o focos +46 pts) y especificar posición en el croquis.',
+        actionHint: `Comprueba también marco trasero (${config.panelRearFrame ? 'Sí' : 'No'}) y rebaje de rodapié (${config.panelBaseboardCut ? 'Sí' : 'No'}) antes de pasarlo a fábrica.`,
+        errorCategory: 'olvido_led_panel',
+      });
+    }
   } else if (traits.hasLedOption && !traits.isCabezal && !traits.isWardrobe) {
     alerts.push({
       id: 'alert-item-led',

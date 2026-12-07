@@ -165,6 +165,15 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
       selectedItem.catalogId === 'iris' &&
       (activeConfig.wantsWoodToGlassDoor || traits.isCrystalDoorDefault);
 
+    const panelSpecs = traits.isPanel
+      ? `Veta: ${activeConfig.panelGrainDirection ? activeConfig.panelGrainDirection.toUpperCase() : 'POR INDICAR'}${
+          traits.isAlistonadoPanel || activeConfig.panelRearFrame || activeConfig.panelBaseboardCut
+            ? ` · Marco trasero: ${activeConfig.panelRearFrame ? 'Sí' : 'No'} · Rebaje rodapié: ${activeConfig.panelBaseboardCut ? 'Sí' : 'No'}`
+            : ''
+        }`
+      : '';
+    const combinedNotes = [panelSpecs, selectedItem.notes].filter(Boolean).join(' | ').slice(0, 300);
+
     await onAddLineToActiveOrder({
       reference: selectedItem.reference,
       name: selectedItem.name,
@@ -184,7 +193,7 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
       doorWoodToGlassSwap,
       isSpecialRevestimiento,
       specialDepthCm: isSpecialRevestimiento ? activeConfig.specialDepthCm : undefined,
-      notes: selectedItem.notes || undefined,
+      notes: combinedNotes || undefined,
     });
     setAddedToast(
       activeOrderCode
@@ -436,6 +445,38 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                     </label>
                   )}
 
+                  {traits.isPanel && (
+                    <>
+                      <label className="flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={activeConfig.panelRearFrame}
+                          onChange={(e) =>
+                            setItemConfig({ ...activeConfig, panelRearFrame: e.target.checked })
+                          }
+                          className="rounded border-slate-300 text-[#0369A1]"
+                        />
+                        <span className="font-medium text-slate-800">
+                          Lleva marco trasero
+                        </span>
+                      </label>
+
+                      <label className="flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={activeConfig.panelBaseboardCut}
+                          onChange={(e) =>
+                            setItemConfig({ ...activeConfig, panelBaseboardCut: e.target.checked })
+                          }
+                          className="rounded border-slate-300 text-[#0369A1]"
+                        />
+                        <span className="font-medium text-slate-800">
+                          Lleva rebaje de rodapié
+                        </span>
+                      </label>
+                    </>
+                  )}
+
                   {traits.hasHangingHardwareOption && (
                     <label className="flex items-center gap-2 p-2.5 bg-white border border-slate-200 rounded cursor-pointer">
                       <input
@@ -615,6 +656,30 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                     <span className="font-mono font-semibold text-[#0369A1]">
                       {inlineRevestimientoRec.spec.points} pts · LED +{inlineRevestimientoRec.spec.ledPoints} pts
                     </span>
+                  </div>
+                )}
+
+                {traits.isPanel && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                    <span className="font-bold text-red-700">
+                      Dirección de la veta (obligatorio en paneles):
+                    </span>
+                    {(['vertical', 'horizontal'] as const).map((dir) => (
+                      <button
+                        key={dir}
+                        type="button"
+                        onClick={() =>
+                          setItemConfig({ ...activeConfig, panelGrainDirection: dir })
+                        }
+                        className={`px-2.5 py-1 rounded border text-xs font-semibold capitalize cursor-pointer ${
+                          activeConfig.panelGrainDirection === dir
+                            ? 'bg-red-700 text-white border-red-700'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        Veta {dir}
+                      </button>
+                    ))}
                   </div>
                 )}
 
