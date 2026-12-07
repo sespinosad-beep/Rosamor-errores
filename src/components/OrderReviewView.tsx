@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { formatEuros, formatNumberEs, pointsToEuros } from '../data/zonesAndErrors';
 import { CatalogId, OrderLine, OrderReview, ZoneId } from '../types/catalog';
+import { ModuleTechDrawing } from './ModuleTechDrawing';
 
 interface OrderReviewViewProps {
   activeCatalog: CatalogId;
@@ -542,6 +543,12 @@ export const OrderReviewView: React.FC<OrderReviewViewProps> = ({
                               <div className="text-[11px] text-slate-600 mt-0.5">
                                 {details.join(' · ') || 'Estándar'}
                               </div>
+                              <ModuleTechDrawing
+                                catalogId={activeOrder.catalogId}
+                                reference={line.reference}
+                                itemName={line.name}
+                                compactTrigger
+                              />
                             </td>
                             <td className="px-3 py-2 font-mono tabular-nums text-right align-top">
                               {line.quantity}

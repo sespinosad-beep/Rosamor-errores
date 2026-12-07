@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { SEED_CATALOG_ITEMS } from '../data/catalogSeedData';
+import { getModulePdfDrawing } from '../data/pdfDrawingBoxes';
 import { formatEuros, formatNumberEs, pointsToEuros, ZONES } from '../data/zonesAndErrors';
 import {
   CatalogId,
@@ -25,6 +26,7 @@ import {
   getItemRevestimientoRecommendation,
   inferItemTraits,
 } from '../utils/alertsEngine';
+import { ModuleTechDrawing } from './ModuleTechDrawing';
 
 interface TariffsViewProps {
   activeCatalog: CatalogId;
@@ -345,6 +347,7 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                       item.basePrice && item.points === 0
                         ? item.basePrice
                         : pointsToEuros(item.points, activeZone);
+                    const pdfInfo = getModulePdfDrawing(item.catalogId, item.reference);
                     return (
                       <tr
                         key={item.id}
@@ -361,6 +364,7 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                           <div className="text-[11px] text-slate-500 mt-0.5">
                             {item.category}
                             {item.dimensions ? ` · ${item.dimensions}` : ''}
+                            {pdfInfo ? ` · Técnico pág. ${pdfInfo.page}` : ''}
                             {item.source === 'excel' ? ' · Importada' : ''}
                           </div>
                         </td>
@@ -407,7 +411,7 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
           {selectedItem && activeConfig && traits ? (
             <>
               {/* Header */}
-              <div className="p-5 space-y-2">
+              <div className="p-5 space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-mono text-sm font-bold text-[#0369A1]">
                     {selectedItem.reference}
@@ -420,6 +424,11 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                 {selectedItem.description && (
                   <p className="text-sm text-slate-600 leading-relaxed">{selectedItem.description}</p>
                 )}
+                <ModuleTechDrawing
+                  catalogId={selectedItem.catalogId}
+                  reference={selectedItem.reference}
+                  itemName={selectedItem.name}
+                />
               </div>
 
               {/* Interactive Configuration Checks for Smart Alerts */}
