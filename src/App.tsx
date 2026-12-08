@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { AuthGate } from './components/AuthGate';
 import { AuthModal } from './components/AuthModal';
 import { CalculatorsView } from './components/CalculatorsView';
 import { CommonErrorsView } from './components/CommonErrorsView';
@@ -250,6 +251,25 @@ function WorkspaceApp() {
     : user
     ? 'Usuario y contraseña'
     : null;
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center px-4">
+        <div className="text-center space-y-3">
+          <img
+            src="https://mueblesrosamor.com/wp-content/uploads/2022/06/Rosamor-Mobiliario.svg"
+            alt="Rosamor Mobiliario"
+            className="h-9 w-auto max-w-[200px] mx-auto object-contain block"
+          />
+          <p className="text-xs font-medium text-slate-600">Comprobando sesión...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthGate initialError={authMessage} />;
+  }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
