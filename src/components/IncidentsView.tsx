@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck2, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import { COMMON_ERRORS, ERROR_CATEGORY_LABELS } from '../data/zonesAndErrors';
-import { getIsoWeekKey } from '../services/cloudStore';
+import { getIsoWeekKey } from '../services/localStore';
 import { CatalogId, ErrorCategoryId, IncidentRecord } from '../types/catalog';
 
 interface IncidentsViewProps {
   activeCatalog: CatalogId;
   incidents: IncidentRecord[];
-  isAuthenticated: boolean;
   preselectedCategory: ErrorCategoryId | null;
-  onRequestSignIn: () => void;
   onCreateIncident: (input: {
     catalogId: CatalogId;
     orderCode?: string;
@@ -39,9 +37,7 @@ function getPreviousWeekKey(currentWeekKey: string): string {
 export const IncidentsView: React.FC<IncidentsViewProps> = ({
   activeCatalog,
   incidents,
-  isAuthenticated,
   preselectedCategory,
-  onRequestSignIn,
   onCreateIncident,
   onResolveIncident,
   onDeleteIncident,
@@ -104,10 +100,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAuthenticated) {
-      onRequestSignIn();
-      return;
-    }
     if (!cause.trim() || !solution.trim()) return;
     setIsSaving(true);
     try {
@@ -128,27 +120,6 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
       setIsSaving(false);
     }
   };
-
-  if (!isAuthenticated) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-lg p-10 text-center space-y-4">
-        <CalendarCheck2 className="w-8 h-8 text-[#0369A1] mx-auto" />
-        <h1 className="text-lg font-bold text-slate-900">
-          Registro de incidencias y balance de los viernes
-        </h1>
-        <p className="text-sm text-slate-600 max-w-lg mx-auto">
-          Inicia sesión con tu usuario y contraseña o con Google para guardar cada incidencia, su causa raíz y la solución aplicada, y analizar cada viernes qué errores disminuyen o se repiten.
-        </p>
-        <button
-          type="button"
-          onClick={onRequestSignIn}
-          className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0369A1] rounded-md hover:bg-[#075985] cursor-pointer"
-        >
-          Opciones de inicio de sesión
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">

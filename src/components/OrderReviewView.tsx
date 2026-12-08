@@ -17,8 +17,6 @@ interface OrderReviewViewProps {
   orders: OrderReview[];
   activeOrderId: string | null;
   activeOrderLines: OrderLine[];
-  isAuthenticated: boolean;
-  onRequestSignIn: () => void;
   onSelectOrder: (orderId: string) => void;
   onCreateOrder: (data: {
     orderCode: string;
@@ -54,8 +52,6 @@ export const OrderReviewView: React.FC<OrderReviewViewProps> = ({
   orders,
   activeOrderId,
   activeOrderLines,
-  isAuthenticated,
-  onRequestSignIn,
   onSelectOrder,
   onCreateOrder,
   onUpdateOrder,
@@ -248,10 +244,6 @@ export const OrderReviewView: React.FC<OrderReviewViewProps> = ({
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAuthenticated) {
-      onRequestSignIn();
-      return;
-    }
     if (!newOrderCode.trim() || !newClientName.trim()) return;
     setIsCreating(true);
     try {
@@ -281,27 +273,6 @@ export const OrderReviewView: React.FC<OrderReviewViewProps> = ({
     if (!activeOrder || blockers.length > 0 || activeOrder.status === 'revisado') return;
     await onUpdateOrder(activeOrder.id, { status: 'revisado' });
   };
-
-  if (!isAuthenticated) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-lg p-10 text-center space-y-4">
-        <ClipboardCheck className="w-8 h-8 text-[#0369A1] mx-auto" />
-        <h1 className="text-lg font-bold text-slate-900">
-          Revisión inteligente de pedidos en la nube
-        </h1>
-        <p className="text-sm text-slate-600 max-w-lg mx-auto">
-          Inicia sesión con tu usuario y contraseña o con Google para crear pedidos de {activeCatalog === 'iris' ? 'Iris 2.0' : 'Noa Rosamor'}, añadir artículos desde las tarifas y validar el checklist bloqueante desde cualquier dispositivo.
-        </p>
-        <button
-          type="button"
-          onClick={onRequestSignIn}
-          className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0369A1] rounded-md hover:bg-[#075985] cursor-pointer"
-        >
-          Opciones de inicio de sesión
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

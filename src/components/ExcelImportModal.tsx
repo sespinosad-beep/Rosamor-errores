@@ -16,8 +16,6 @@ interface ExcelImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   activeCatalog: CatalogId;
-  isAuthenticated: boolean;
-  onRequestSignIn: () => void;
   onConfirmImport: (
     catalogId: CatalogId,
     fileName: string,
@@ -45,8 +43,6 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   isOpen,
   onClose,
   activeCatalog,
-  isAuthenticated,
-  onRequestSignIn,
   onConfirmImport,
 }) => {
   const [targetCatalog, setTargetCatalog] = useState<CatalogId>(activeCatalog);
@@ -113,10 +109,6 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
   const handleSave = async () => {
     if (!preview || !mapping) return;
-    if (!isAuthenticated) {
-      onRequestSignIn();
-      return;
-    }
     const mappedItems = mapRowsToTariffItems(preview.rows, mapping, targetCatalog, 'pending');
     if (mappedItems.length === 0) {
       setErrorMsg('No se encontraron artículos válidos con el mapeo seleccionado.');
@@ -338,9 +330,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
         <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
           <p className="text-xs text-slate-600">
-            {isAuthenticated
-              ? 'Se guardarán todas las referencias en tu nube privada bajo el catálogo elegido.'
-              : 'Inicia sesión con usuario y contraseña o con Google para guardar tus tarifas Excel o PDF en la nube.'}
+            Se guardarán todas las referencias en este navegador bajo el catálogo elegido.
           </p>
           <div className="flex items-center gap-3">
             <button
