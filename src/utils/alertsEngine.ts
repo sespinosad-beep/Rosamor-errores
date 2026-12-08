@@ -59,48 +59,55 @@ export function inferItemTraits(item: CatalogItem) {
           (haystack.includes('revestimiento corrido') || haystack.includes('bajo') || haystack.includes('alto')))
     );
 
+  const isWardrobeInterior =
+    /divisor|divisi[óo]n|cajonera|estante|suelo\s+(?:para|sin)|divisores?\s+a\s+suelo|camisero|zapatero|corbatero|barra|jamba|tablero|perchero|regleta|separador|colgador/.test(
+      haystack
+    );
+
+  const isArmarioRef = /^n(527[5-9]|52[89]\d|5[3-9]\d\d|6[0-5]\d\d|66[0-7]\d|668[0-5])$/.test(
+    norm(item.reference)
+  );
+
   const isFoldingDoorWardrobe =
-    Boolean(f.isFoldingDoorWardrobe) ||
-    haystack.includes('plegable') ||
-    /^n(588[7-9]|589\d|59\d\d|60\d\d|610\d|611[01])$/.test(norm(item.reference));
+    !isWardrobeInterior &&
+    (Boolean(f.isFoldingDoorWardrobe) ||
+      haystack.includes('plegable') ||
+      /^n(588[7-9]|589\d|59\d\d|60\d\d|610\d|611[01])$/.test(norm(item.reference)));
 
   const isSlidingWardrobe =
-    Boolean(f.isSlidingWardrobe) ||
-    haystack.includes('corredera') ||
-    haystack.includes('embutida') ||
-    haystack.includes('colgada');
+    !isWardrobeInterior &&
+    (Boolean(f.isSlidingWardrobe) ||
+      (item.catalogId === 'noa' &&
+        (haystack.includes('corredera') || haystack.includes('embutida') || haystack.includes('colgada'))));
 
   const isWardrobe =
-    Boolean(f.isWardrobe) ||
-    isFoldingDoorWardrobe ||
-    isSlidingWardrobe ||
-    haystack.includes('armario') ||
-    haystack.includes('divisor') ||
-    haystack.includes('cajonera') ||
-    haystack.includes('estante');
+    item.catalogId === 'noa' &&
+    !isWardrobeInterior &&
+    (Boolean(f.isWardrobe) ||
+      isFoldingDoorWardrobe ||
+      isSlidingWardrobe ||
+      isArmarioRef ||
+      haystack.includes('armario'));
 
-  const isSpecialCutCandidate =
-    Boolean(f.isSpecialCutCandidate) ||
-    isFoldingDoorWardrobe ||
-    isWardrobe ||
-    haystack.includes('especial') ||
-    haystack.includes('cajeado') ||
-    haystack.includes('rincon') ||
-    haystack.includes('chaflan') ||
-    haystack.includes('reduccion');
+  // "Qué cuerpo cortar" es exclusivamente para armarios
+  const isSpecialCutCandidate = isWardrobe;
+
+  const isWardrobeAccessory =
+    item.catalogId === 'noa' &&
+    (haystack.includes('divisor') ||
+      haystack.includes('division') ||
+      haystack.includes('cajonera') ||
+      haystack.includes('estante') ||
+      /suelo\s+(?:para|sin)/.test(haystack));
 
   const supportsDrawerDivider =
-    Boolean(f.supportsDrawerDivider) ||
-    isWardrobe ||
-    haystack.includes('divisor') ||
-    haystack.includes('cajonera');
+    Boolean(f.supportsDrawerDivider) || isWardrobe || isWardrobeAccessory;
 
   const requiresDrawerFloor =
     Boolean(f.requiresDrawerFloor) ||
     isSlidingWardrobe ||
     isFoldingDoorWardrobe ||
-    haystack.includes('suelo') ||
-    haystack.includes('cajonera');
+    (item.catalogId === 'noa' && (/suelo\s+(?:para|sin)/.test(haystack) || haystack.includes('cajonera')));
 
   const requiresAsymmetricDrawers =
     Boolean(f.requiresAsymmetricDrawers) ||
@@ -347,7 +354,7 @@ export function evaluateItemAlerts(item: CatalogItem, config: ItemConfigState): 
     });
   }
 
-  // 4. Armarios Especiales y Puertas Plegables -> Cuerpo a cortar
+  // 4. Armarios Especiales y Puertas Plegables -> Cuerpo a cortar (exclusivo armarios)
   if (traits.isFoldingDoorWardrobe) {
     alerts.push({
       id: 'alert-folding-cut',
@@ -364,15 +371,13 @@ export function evaluateItemAlerts(item: CatalogItem, config: ItemConfigState): 
       id: 'alert-special-cut',
       severity: config.isSpecialOrCut ? 'critical' : 'warning',
       title: config.isSpecialOrCut
-        ? 'Especial / Corte activado: especificar QUÉ CUERPO HAY QUE CORTAR'
-        : 'Comprobar si el módulo/armario lleva medida especial o corte',
+        ? 'Armario especial / corte activado: especificar QUÉ CUERPO HAY QUE CORTAR'
+        : 'Comprobar si el armario lleva medida especial o corte',
       message:
-        item.catalogId === 'noa'
-          ? 'En armarios especiales (reducción ancho/alto/fondo o cajeado), indicar exactamente qué cuerpo se corta y tarificar a medida superior (+105 pts/cuerpo en cajeados).'
-          : 'En especiales Iris 2.0: reducciones +30%/+40%, cajeados +40% (puertas de cristal solo reducción de fondo).',
+        'En armarios especiales (reducción ancho/alto/fondo o cajeado), indicar exactamente qué cuerpo se corta (izquierdo, central o derecho) y tarificar a medida superior (+105 pts/cuerpo en cajeados).',
       actionHint: config.cutBodySide
-        ? `Cuerpo marcado para corte: ${config.cutBodySide.toUpperCase()}. Anotarlo en el dibujo técnico.`
-        : 'Selecciona qué cuerpo hay que cortar si aplicas medidas especiales.',
+        ? `Cuerpo de armario marcado para corte: ${config.cutBodySide.toUpperCase()}. Anotarlo en el dibujo técnico.`
+        : 'Selecciona qué cuerpo de armario hay que cortar si aplicas medidas especiales.',
       errorCategory: 'medidas_estantes_costados_divisores',
     });
   }

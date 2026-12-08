@@ -290,14 +290,14 @@ export const OrderReviewView: React.FC<OrderReviewViewProps> = ({
           Revisión inteligente de pedidos en la nube
         </h1>
         <p className="text-sm text-slate-600 max-w-lg mx-auto">
-          Inicia sesión con Google para crear pedidos de {activeCatalog === 'iris' ? 'Iris 2.0' : 'Noa Rosamor'}, añadir artículos desde las tarifas y validar el checklist bloqueante desde cualquier dispositivo.
+          Inicia sesión con tu usuario y contraseña o con Google para crear pedidos de {activeCatalog === 'iris' ? 'Iris 2.0' : 'Noa Rosamor'}, añadir artículos desde las tarifas y validar el checklist bloqueante desde cualquier dispositivo.
         </p>
         <button
           type="button"
           onClick={onRequestSignIn}
           className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0369A1] rounded-md hover:bg-[#075985] cursor-pointer"
         >
-          Iniciar sesión con Google
+          Opciones de inicio de sesión
         </button>
       </div>
     );

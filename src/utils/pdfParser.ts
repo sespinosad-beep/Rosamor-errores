@@ -8,6 +8,7 @@ interface PdfToken {
   str: string;
   x: number;
   y: number;
+  w: number;
 }
 
 interface PdfLine {
@@ -46,6 +47,24 @@ function groupIntoLines(tokens: PdfToken[], yTol = 4.5): PdfLine[] {
   return lines;
 }
 
+function smartJoinTokens(tokens: PdfToken[]): string {
+  const parts: string[] = [];
+  for (const tok of tokens) {
+    const s = tok.str;
+    if (parts.length > 0 && parts[parts.length - 1].endsWith('-')) {
+      if (
+        /^[A-Za-zÁÉÍÓÚÑÜáéíóúñü-]+$/.test(parts[parts.length - 1]) &&
+        /^[A-Za-zÁÉÍÓÚÑÜáéíóúñü]+/.test(s)
+      ) {
+        parts[parts.length - 1] = parts[parts.length - 1].slice(0, -1) + s;
+        continue;
+      }
+    }
+    parts.push(s);
+  }
+  return cleanStr(parts.join(' '));
+}
+
 function extractDims(text: string): string {
   const m = text.match(
     /(\d{2,3}(?:[.,]\d)?\s*[xX×]\s*\d{2,3}(?:[.,]\d)?(?:\s*[xX×]\s*\d{2,3}(?:[.,]\d)?)?)/
@@ -75,7 +94,12 @@ function upsertPdfRow(map: Map<string, ExtractedPdfRow>, row: ExtractedPdfRow) {
   const existing = map.get(key);
   if (!existing || (row.Puntos > 0 && existing.Puntos === 0)) {
     map.set(key, row);
-  } else if (existing && row.Puntos > 0 && existing.Nombre.length < row.Nombre.length && existing.Nombre.startsWith('Artículo ')) {
+  } else if (
+    existing &&
+    row.Puntos > 0 &&
+    existing.Nombre.length < row.Nombre.length &&
+    existing.Nombre.startsWith('Artículo ')
+  ) {
     map.set(key, row);
   }
 }
@@ -98,6 +122,7 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
         str: cleanStr(item.str),
         x: Number(transform[4] || 0),
         y: Number(transform[5] || 0),
+        w: Number(item.width || 0),
       });
     }
 
@@ -118,13 +143,18 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
       if (hTokens.length === 0) continue;
       const lines = groupIntoLines(hTokens, 4.5);
 
+      const irOrNRefs = hTokens.filter((t) => SPECIFIC_REF_RE.test(t.str));
+      const isIrisPage = irOrNRefs.some((t) => /^IR/i.test(t.str));
+
       // Update section category from top banner if present
+      const bannerMinY = isIrisPage ? 780 : 760;
+      const bannerMaxY = isIrisPage ? 812 : 800;
       const topBanner = lines
         .filter(
           (l) =>
-            l.y >= 760 &&
-            l.y <= 812 &&
-            !l.tokens.some((t) => /^(IRIS|2\.0|Dormitorios|NOA|PÁG CATÁLOGO)$/i.test(t.str))
+            l.y >= bannerMinY &&
+            l.y <= bannerMaxY &&
+            !l.tokens.some((t) => /^(IRIS|2\.0|Dormitorios|NOA|PÁG CATÁLOGO|PÁG|ARMARIOS\s*\d)$/i.test(t.str))
         )
         .map((l) => l.tokens.map((t) => t.str).join(' '))
         .join(' ');
@@ -132,20 +162,29 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
         currentCategory = normalizeTitle(topBanner).slice(0, 115);
       }
 
-      const irOrNRefs = hTokens.filter((t) => SPECIFIC_REF_RE.test(t.str));
-
       if (irOrNRefs.length > 0) {
         const refLines = groupIntoLines(irOrNRefs, 5);
         const maxRefsOnLine = refLines.reduce((m, l) => Math.max(m, l.tokens.length), 0);
-        const isIrisPage = irOrNRefs.some((t) => /^IR/i.test(t.str));
 
         if (isIrisPage) {
-          const catHeightMatch = currentCategory.match(/altura\s+(\d+(?:\s*y\s*\d+)?)\s*cm/i);
-          const catDepthMatch = currentCategory.match(/fondo\s+(\d+(?:\s*y\s*\d+)?)\s*cm/i);
+          const inlineBanners = lines.filter((l) => {
+            if (l.y >= 780 || l.y < 100) return false;
+            if (l.tokens.length !== 1) return false;
+            return /^REVESTIMIENTOS PARA|^SUPLEMENTOS TV|^PIEZAS AUXILIARES|^SISTEMAS DE APOYO|^ESTANTES$/i.test(
+              l.tokens[0].str
+            );
+          });
 
-          for (const rRow of refLines) {
+          for (let rIdx = 0; rIdx < refLines.length; rIdx++) {
+            const rRow = refLines[rIdx];
             const rowY = rRow.y;
             const refsInRow = rRow.tokens;
+
+            const activeBanner = inlineBanners.filter((b) => b.y > rowY).sort((a, b) => a.y - b.y)[0];
+            const effCategory = activeBanner ? normalizeTitle(activeBanner.tokens[0].str) : currentCategory;
+            const catHeightMatch = effCategory.match(/altura\s+(\d+(?:\s*y\s*\d+)?)\s*cm/i);
+            const catDepthMatch = effCategory.match(/fondo\s+(\d+(?:\s*y\s*\d+)?)\s*cm/i);
+
             const sameLineOther = hTokens.filter(
               (t) => Math.abs(t.y - rowY) <= 7 && !SPECIFIC_REF_RE.test(t.str)
             );
@@ -155,7 +194,7 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
                 (t) =>
                   /^\d{1,4}$/.test(t.str) ||
                   /\d+\s*cm/i.test(t.str) ||
-                  /\d+x\d+/i.test(t.str) ||
+                  /\d+[xX×]\d+/i.test(t.str) ||
                   /^\(/.test(t.str) ||
                   /PATAS|COSTADO|ESTANTES/i.test(t.str)
               );
@@ -163,105 +202,176 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
             if (isVerticalList) {
               const refTok = refsInRow[0];
               const ref = refTok.str.replace(/\s+/g, '').toUpperCase();
-              const headingsAbove = lines.filter(
-                (l) =>
-                  l.y > rowY + 8 &&
-                  l.y < rowY + 320 &&
-                  l.y < 785 &&
-                  !l.tokens.some((t) => SPECIFIC_REF_RE.test(t.str))
-              );
-              let title = '';
-              for (let hi = headingsAbove.length - 1; hi >= 0; hi--) {
-                const cand =
-                  headingsAbove[hi].tokens.filter((t) => t.x < 350).map((t) => t.str).join(' ') ||
-                  headingsAbove[hi].tokens.map((t) => t.str).join(' ');
+
+              const headingLinesAbove = lines.filter((l) => {
+                if (l.y <= rowY + 8 || l.y > rowY + 340 || l.y >= 788) return false;
+                if (l.tokens.some((t) => SPECIFIC_REF_RE.test(t.str))) return false;
+                const leftOnly = l.tokens.filter((t) => t.x < 285);
+                if (leftOnly.length === 0) return false;
+                const txt = smartJoinTokens(leftOnly);
+                if (txt.length < 3) return false;
                 if (
-                  cand.length >= 4 &&
-                  !/^(REF\.?|PUNTOS|ANCHO|ANCHOS|DIMENSIO|NES|INCREMENTO|BARRA DE LED|EN SUELO|\(|COLOR|ESPECIFICAR|NO REQUIERE|Ø|DESCRIPCIÓN|1:|2:|3:|4:)/i.test(
-                    cand
-                  ) &&
-                  !/^\d+(\s+\d+)*$/.test(cand)
+                  /^(REF\.?|PUNTOS|ANCHO|ANCHOS|ALTO|ALTOS|DIMENSIO|NES|INCREMENTO|BARRA DE LED|EN SUELO|\(|COLOR|ESPECIFICAR|NO REQUIERE|Ø|DESCRIPCIÓN|1:|2:|3:|4:|PATA REGUL|PATA MET[ÁA]LICA|Z[ÓO]CALO|BASE\s*\+|COLGADO|BANCADA\s*\+|EL CASCO|SOLO EN|PUEDEN|ESTE M[ÓO]DULO|TAPA|\*)/i.test(
+                    txt
+                  )
                 ) {
-                  title = cand;
-                  break;
+                  return false;
+                }
+                if (/^\d+(\s+\d+)*$/.test(txt)) return false;
+                return true;
+              });
+
+              const titleParts: string[] = [];
+              if (headingLinesAbove.length > 0) {
+                let idx = headingLinesAbove.length - 1;
+                titleParts.unshift(smartJoinTokens(headingLinesAbove[idx].tokens.filter((t) => t.x < 285)));
+                while (idx > 0 && headingLinesAbove[idx - 1].y - headingLinesAbove[idx].y <= 22) {
+                  idx--;
+                  titleParts.unshift(smartJoinTokens(headingLinesAbove[idx].tokens.filter((t) => t.x < 285)));
                 }
               }
+              const title = cleanStr(titleParts.join(' '));
 
-              const rowWindow = hTokens.filter((t) => Math.abs(t.y - rowY) <= 14 && t !== refTok);
-              const leftDesc = rowWindow
-                .filter((t) => t.x < refTok.x - 10 && t.x > 180)
-                .map((t) => t.str)
-                .join(' ');
+              const prevRefY = rIdx > 0 ? refLines[rIdx - 1].y : rowY + 36;
+              const nextRefY = rIdx + 1 < refLines.length ? refLines[rIdx + 1].y : rowY - 36;
+              const upperRowY = Math.min(rowY + 14, (rowY + prevRefY) / 2 + 1);
+              const lowerRowY = Math.max(rowY - 14, (rowY + nextRefY) / 2 - 1);
+
+              const rowWindow = hTokens.filter(
+                (t) => t.y <= upperRowY && t.y >= lowerRowY && t !== refTok && t.x >= 290
+              );
               const rightTokens = rowWindow
                 .filter((t) => t.x > refTok.x + 15)
                 .sort((a, b) => b.y - a.y || a.x - b.x);
-              const rightDesc = rightTokens
-                .filter((t) => !/^\d{1,4}$/.test(t.str))
-                .map((t) => t.str)
-                .join(' ');
+
+              const headerYMin = rowY + 8;
+              const headerYMax = rowY + 320;
+              const ptsHeader = hTokens
+                .filter((t) => t.y > headerYMin && t.y < headerYMax && /^PUNTOS$/i.test(t.str))
+                .sort((a, b) => a.y - b.y)[0];
+              const ledHeader = hTokens
+                .filter((t) => t.y > headerYMin && t.y < headerYMax && /BARRA DE LED|INCREMENTO/i.test(t.str))
+                .sort((a, b) => a.y - b.y)[0];
+
               const nums = rightTokens.filter((t) => /^\d{1,4}$/.test(t.str)).sort((a, b) => a.x - b.x);
               let pts = 0;
-              if (nums.length === 1) {
-                pts = Number(nums[0].str);
-              } else if (nums.length >= 2) {
-                const headerLine = lines.find(
-                  (l) => l.y > rowY && l.y < rowY + 180 && l.tokens.some((t) => /PUNTOS/i.test(t.str))
-                );
-                const ptsHeader = headerLine?.tokens.find((t) => /PUNTOS/i.test(t.str));
-                if (ptsHeader) {
-                  const closest = [...nums].sort(
-                    (a, b) => Math.abs(a.x - ptsHeader.x) - Math.abs(b.x - ptsHeader.x)
-                  )[0];
-                  pts = Number(closest.str);
-                } else {
-                  pts = Number(nums[nums.length - 1].str);
-                }
+              let ptsTok: PdfToken | null = null;
+              if (ptsHeader && nums.length > 0) {
+                ptsTok = [...nums].sort((a, b) => Math.abs(a.x - ptsHeader.x) - Math.abs(b.x - ptsHeader.x))[0];
+                if (Math.abs(ptsTok.x - ptsHeader.x) <= 38) pts = Number(ptsTok.str);
               }
+              if (pts === 0 && nums.length > 0) {
+                ptsTok = nums[nums.length - 1];
+                pts = Number(ptsTok.str);
+              }
+
+              let ledPts = 0;
+              if (ledHeader) {
+                const ledCand = nums.find((n) => n !== ptsTok && n.x >= ledHeader.x - 15);
+                if (ledCand) ledPts = Number(ledCand.str);
+              }
+
+              const descTokens = rightTokens.filter(
+                (t) => t !== ptsTok && (!ptsHeader || t.x < ptsHeader.x - 18)
+              );
+              const descText = cleanStr(descTokens.map((t) => t.str).join(' '));
+              const revDims = extractDims(descText);
+              const dimNum = descTokens.find((t) => /^\d{2,3}$/.test(t.str))?.str;
+              const cmMatch = descText.match(/(\d{2,3})\s*cm\.?/i);
+              const dimLabel = revDims || (cmMatch ? `${cmMatch[1]} cm` : dimNum ? `${dimNum} cm` : '');
+
+              const normTitle = normalizeTitle(title || effCategory);
+              const namePart = descText ? `${normTitle} · ${descText}` : normTitle;
+
+              const isRev = /REVESTIMIENTO/i.test(title) || /REVESTIMIENTO/i.test(effCategory);
+              const revHeight =
+                effCategory.match(/altura\s+(\d+)/i)?.[1] ||
+                (isRev && p === 129
+                  ? rowY > 180
+                    ? '34'
+                    : '49'
+                  : isRev && p === 130
+                    ? rowY > 380
+                      ? '34'
+                      : '49'
+                    : isRev && p === 131
+                      ? rowY > 380
+                        ? '39'
+                        : '54'
+                      : '');
 
               upsertPdfRow(rowsByRef, {
                 Referencia: ref,
-                Nombre: cleanStr([normalizeTitle(title || currentCategory), leftDesc || rightDesc].filter(Boolean).join(' · ')).slice(0, 175),
-                Categoría: currentCategory,
-                Medidas: extractDims(rightDesc) || (nums.length >= 2 ? `${nums[0].str} cm` : ''),
+                Nombre: cleanStr(namePart).slice(0, 175),
+                Categoría: effCategory,
+                Medidas:
+                  revDims ||
+                  (isRev && dimLabel && revHeight
+                    ? `${dimLabel.replace(' cm', '')} x ${revHeight} x 46 cm`
+                    : dimLabel),
                 Puntos: pts,
                 'Precio (€)': '',
-                Suplementos: nums.length >= 3 ? `LED opcional +${nums[nums.length - 1].str} pts` : '',
+                Suplementos: ledPts > 0 ? `Incremento barra de LED: +${ledPts} pts` : '',
                 Accesorios: '',
-                Notas: `Importado de PDF (pág. ${p})`,
+                Notas: `Catálogo técnico Iris 2.0 (pág. ${p}).`,
               });
             } else {
               // Horizontal matrix (IR1001..IR1504)
+              const prevRefY = rIdx > 0 ? refLines[rIdx - 1].y : rowY + 90;
+              const upperTitleY = Math.min(rowY + 62, prevRefY - 4, 785);
               const titleCandidates = lines.filter((l) => {
-                if (l.y <= rowY + 8 || l.y > rowY + 58 || l.y >= 785) return false;
-                const leftTxt = cleanStr(l.tokens.filter((t) => t.x < 330).map((t) => t.str).join(' '));
-                return leftTxt.length >= 4 && !/^(ANCHOS|APOYO|REF\.?|SIN APOYO|PATA|Z[ÓO]CALO|BASE|COLGADO|1:|2:|3:|4:)/i.test(leftTxt);
+                if (l.y <= rowY + 8 || l.y > upperTitleY) return false;
+                if (l.tokens.some((t) => SPECIFIC_REF_RE.test(t.str))) return false;
+                const leftTxt = cleanStr(l.tokens.filter((t) => t.x < 248).map((t) => t.str).join(' '));
+                return (
+                  leftTxt.length >= 3 &&
+                  !/^(ANCHOS|ALTOS|APOYO|REF\.?|SIN APOYO|PATA|Z[ÓO]CALO|BASE|COLGADO|BANCADA|1:|2:|3:|4:)/i.test(
+                    leftTxt
+                  ) &&
+                  !/^\d{1,3}(\s+\d{1,3})*$/.test(leftTxt)
+                );
               });
               const blockTitle =
                 titleCandidates.length > 0
-                  ? cleanStr(titleCandidates[titleCandidates.length - 1].tokens.filter((t) => t.x < 330).map((t) => t.str).join(' '))
+                  ? cleanStr(
+                      titleCandidates
+                        .map((l) => cleanStr(l.tokens.filter((t) => t.x < 248).map((t) => t.str).join(' ')))
+                        .join(' ')
+                    )
                   : '';
 
-              const anchosLine = lines.find(
-                (l) => l.y > rowY + 4 && l.y <= rowY + 32 && l.tokens.filter((t) => /^\d{2,3}$/.test(t.str)).length >= 2
+              const dimHeaderLine = lines.find(
+                (l) =>
+                  l.y > rowY + 4 &&
+                  l.y <= rowY + 34 &&
+                  l.tokens.filter((t) => /^\d{2,3}$/.test(t.str) && t.x >= 305).length >= 1
               );
-              const widthTokens = anchosLine ? anchosLine.tokens.filter((t) => /^\d{2,3}$/.test(t.str)) : [];
+              const axisLabelTok = hTokens
+                .filter((t) => t.y > rowY + 4 && t.y <= rowY + 50 && t.x >= 350 && /^(ANCHOS?|ALTOS?)$/i.test(t.str))
+                .sort((a, b) => a.y - b.y)[0];
+              const isHeightMatrix = axisLabelTok ? /^ALTOS?$/i.test(axisLabelTok.str) : false;
+              const dimTokens = dimHeaderLine
+                ? dimHeaderLine.tokens.filter((t) => /^\d{2,3}$/.test(t.str) && t.x >= 305)
+                : [];
 
-              const belowLines = lines.filter((l) => l.y < rowY - 4 && l.y >= rowY - 200);
+              const belowLines = lines.filter((l) => l.y < rowY - 4 && l.y >= rowY - 210);
               const effectiveBelow: PdfLine[] = [];
               for (const bl of belowLines) {
                 const txt = bl.tokens.map((t) => t.str).join(' ');
                 if (bl.tokens.some((t) => SPECIFIC_REF_RE.test(t.str))) break;
-                if (/^(COLORES BASE|ESPECIFICAR ABERTURA|EL CASCO)/i.test(txt)) break;
+                if (/^(COLORES BASE|ESPECIFICAR ABERTURA|EL CASCO|EJEMPLO|NO SE PUEDE)/i.test(txt)) break;
                 effectiveBelow.push(bl);
               }
 
               for (const rt of refsInRow) {
                 const ref = rt.str.replace(/\s+/g, '').toUpperCase();
                 const centerX = rt.x + 15;
-                let widthCm = '';
-                if (widthTokens.length > 0) {
-                  const nw = [...widthTokens].sort((a, b) => Math.abs(a.x + 8 - centerX) - Math.abs(b.x + 8 - centerX))[0];
-                  if (Math.abs(nw.x + 8 - centerX) <= 24) widthCm = nw.str;
+                let colMeasure = '';
+                if (dimTokens.length > 0) {
+                  const nw = [...dimTokens].sort(
+                    (a, b) => Math.abs(a.x + 8 - centerX) - Math.abs(b.x + 8 - centerX)
+                  )[0];
+                  if (Math.abs(nw.x + 8 - centerX) <= 24) colMeasure = nw.str;
                 }
 
                 let basePts = 0;
@@ -269,10 +379,20 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
                 const surcharges: string[] = [];
 
                 for (const bl of effectiveBelow) {
-                  const labelTxt = bl.tokens.filter((t) => t.x < 310).map((t) => t.str).join(' ');
-                  const valTxt = bl.tokens.filter((t) => t.x >= 310 && Math.abs(t.x + 8 - centerX) <= 22).map((t) => t.str).join(' ');
-                  if (!valTxt) continue;
-                  if (/SIN APOYO|PUNTOS/i.test(labelTxt) || (!labelTxt && basePts === 0 && /^\d{2,4}$/.test(valTxt))) {
+                  const labelTxt = cleanStr(bl.tokens.filter((t) => t.x < 305).map((t) => t.str).join(' '));
+                  const colCands = bl.tokens.filter(
+                    (t) =>
+                      t.x >= 305 &&
+                      Math.abs(t.x + 8 - centerX) <= 20 &&
+                      (/^\d{1,4}$/.test(t.str) || /^X$/i.test(t.str))
+                  );
+                  const bestVal = colCands.sort(
+                    (a, b) => Math.abs(a.x + 8 - centerX) - Math.abs(b.x + 8 - centerX)
+                  )[0];
+                  if (!bestVal) continue;
+                  const valTxt = bestVal.str;
+
+                  if (/SIN APOYO|PUNTOS/i.test(labelTxt) || (!labelTxt && basePts === 0 && /^\d{1,4}$/.test(valTxt))) {
                     const num = Number(valTxt.match(/\d+/)?.[0] || 0);
                     if (num > 0 && basePts === 0) basePts = num;
                     if (/SIN APOYO/i.test(labelTxt)) supportParts.push(`Sin apoyo: ${valTxt}`);
@@ -286,81 +406,197 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
                     supportParts.push(`Base+6: ${valTxt}`);
                   } else if (/COLGADO/i.test(labelTxt)) {
                     supportParts.push(/^X$/i.test(valTxt) ? 'Colgado: NO (X)' : `Colgado: ${valTxt}`);
-                  } else if (/INCREMENTO|RAYADO|TIRADOR|PUERTA|LED/i.test(labelTxt)) {
+                  } else if (/PATA MET/i.test(labelTxt)) {
+                    supportParts.push(`Pata met.+14: ${valTxt}`);
+                  } else if (/BANCADA/i.test(labelTxt)) {
+                    supportParts.push(`Bancada+18: ${valTxt}`);
+                  } else if (/INCREMENTO|RAYADO|TIRADOR|PUERTA|LED|ESTANTE/i.test(labelTxt) && /^\d{1,4}$/.test(valTxt)) {
                     surcharges.push(`${normalizeTitle(labelTxt)}: +${valTxt} pts`);
                   }
                 }
 
-                const hText = catHeightMatch ? catHeightMatch[1].replace(/\s*y\s*/i, '/') : '';
+                const titleWidthMatch = blockTitle.match(/(\d{2,3})\s*CM/i);
+                const hText = isHeightMatrix
+                  ? colMeasure
+                  : catHeightMatch
+                    ? catHeightMatch[1].replace(/\s*y\s*/i, '/')
+                    : '';
+                const wText = !isHeightMatrix
+                  ? colMeasure
+                  : titleWidthMatch?.[1] || effCategory.match(/ancho\s+(\d+)/i)?.[1] || '';
                 const dText = catDepthMatch ? catDepthMatch[1].replace(/\s*y\s*/i, '/') : '';
-                const dims = [widthCm, hText, dText].filter(Boolean).join(' x ') + (widthCm || hText ? ' cm' : '');
+                const dims = wText
+                  ? [wText, hText, dText].filter(Boolean).join(' x ') + ' cm'
+                  : hText && dText
+                    ? `Alto ${hText} x ${dText} cm`
+                    : hText
+                      ? `Alto ${hText} cm`
+                      : '';
+
+                const measureSuffix = colMeasure
+                  ? isHeightMatrix
+                    ? ` · Alto ${colMeasure} cm`
+                    : ` · Ancho ${colMeasure} cm`
+                  : '';
 
                 upsertPdfRow(rowsByRef, {
                   Referencia: ref,
-                  Nombre: cleanStr(`${normalizeTitle(blockTitle || currentCategory)}${widthCm ? ` · Ancho ${widthCm} cm` : ''}`).slice(0, 175),
-                  Categoría: currentCategory,
+                  Nombre: cleanStr(`${normalizeTitle(blockTitle || effCategory)}${measureSuffix}`).slice(0, 175),
+                  Categoría: effCategory,
                   Medidas: dims,
                   Puntos: basePts,
                   'Precio (€)': '',
                   Suplementos: surcharges.slice(0, 3).join(' · '),
                   Accesorios: supportParts.join(' · '),
-                  Notas: `Importado de PDF (pág. ${p})`,
+                  Notas: `Catálogo técnico Iris 2.0 (pág. ${p}).`,
                 });
               }
             }
           }
         } else if (maxRefsOnLine >= 3) {
-          // Matrix layout (e.g. Noa wardrobes)
-          const altoLine = lines.find((l) => l.tokens.filter((t) => /^(220|240|260|180|200|210|230)$/.test(t.str)).length >= 3);
-          const heightCols = altoLine
-            ? altoLine.tokens.filter((t) => /^(220|240|260|180|200|210|230)$/.test(t.str)).sort((a, b) => a.x - b.x)
-            : [];
-          const styleLine = altoLine
-            ? lines.find((l) => l.y > altoLine.y + 4 && l.y <= altoLine.y + 30 && l.tokens.length >= 2)
-            : null;
-          const styleTokens = styleLine ? styleLine.tokens.sort((a, b) => a.x - b.x) : [];
+          // Matrix layout (Noa armarios p.23..38, including stacked sections)
+          const altoLines = lines.filter(
+            (l) =>
+              l.tokens.some((t) => /^ALTO$/i.test(t.str)) ||
+              l.tokens.filter((t) => /^(220|240|260|180|200|210|230|80)$/.test(t.str)).length >= 3
+          );
+          const fondoMatch = hTokens.find((t) => /^FONDO\s*\d+/i.test(t.str));
+          const depthText = fondoMatch ? `${fondoMatch.str.match(/\d+/)?.[0]} cm` : '60 cm';
 
           for (const rRow of refLines) {
             const rowY = rRow.y;
+            const altoLine = [...altoLines].filter((l) => l.y > rowY + 4).sort((a, b) => a.y - b.y)[0];
+            const heightCols = altoLine
+              ? altoLine.tokens
+                  .filter((t) => /^(220|240|260|180|200|210|230|80)$/.test(t.str))
+                  .sort((a, b) => a.x - b.x)
+              : [];
+
+            const styleLine = altoLine
+              ? lines.find(
+                  (l) =>
+                    l.y > altoLine.y + 4 &&
+                    l.y <= altoLine.y + 28 &&
+                    !l.tokens.some((t) => /^TIRADOR|^FONDO|^ALTO/i.test(t.str))
+                )
+              : null;
+            const styleTokens = styleLine
+              ? styleLine.tokens.filter((t) => t.x > half.minX + 100).sort((a, b) => a.x - b.x)
+              : [];
+
+            const tiradorLine = altoLine
+              ? lines.find(
+                  (l) =>
+                    l.y > altoLine.y + 22 &&
+                    l.y <= altoLine.y + 52 &&
+                    l.tokens.some((t) => /TIRADOR/i.test(t.str))
+                )
+              : null;
+            const tiradorTokens = tiradorLine
+              ? tiradorLine.tokens.filter((t) => /TIRADOR/i.test(t.str)).sort((a, b) => a.x - b.x)
+              : [];
+
+            const sectionHeadingLine = lines
+              .filter(
+                (l) =>
+                  l.y > (altoLine ? altoLine.y + 25 : rowY + 30) &&
+                  l.y < 795 &&
+                  l.tokens.some((t) =>
+                    /ARMARIOS|RINC[ÓO]N|TERMINAL|CHAFL[ÁA]N|PUENTE|CORREDERA|PLEGABLE|BATIENTE/i.test(t.str)
+                  ) &&
+                  !l.tokens.some((t) => /ESPECIFICAR/i.test(t.str))
+              )
+              .sort((a, b) => a.y - b.y)[0];
+            const sectionCat = sectionHeadingLine
+              ? normalizeTitle(sectionHeadingLine.tokens.map((t) => t.str).join(' '))
+              : currentCategory;
+
             const widthLabel = hTokens
-              .filter((t) => t.x < half.minX + 115 && Math.abs(t.y - (rowY - 12)) <= 22 && /^\d{2,3}(\s*\([\d+]+\))?/.test(t.str) && !/^(ALTO|ANCHO|FONDO)/i.test(t.str))
+              .filter(
+                (t) =>
+                  t.x < half.minX + 115 &&
+                  Math.abs(t.y - (rowY - 14)) <= 22 &&
+                  /^\d{2,3}(\s*\([\d+]+\))?/.test(t.str) &&
+                  !/^(ALTO|ANCHO|FONDO)/i.test(t.str)
+              )
+              .sort((a, b) => a.x - b.x)
               .map((t) => t.str)
               .join(' ');
-            const ptsTokens = hTokens.filter((t) => t.y < rowY - 4 && t.y >= rowY - 32 && /^\d{2,4}$/.test(t.str));
+            const ptsTokens = hTokens.filter(
+              (t) => t.y < rowY - 4 && t.y >= rowY - 30 && /^\d{2,4}$/.test(t.str)
+            );
 
             for (const rt of rRow.tokens) {
               const ref = rt.str.replace(/\s+/g, '').toUpperCase();
-              const centerX = rt.x + 12;
+              const centerX = rt.x + (rt.w > 0 ? rt.w / 2 : 12);
+
               let hVal = '';
+              let nhTok: PdfToken | null = null;
               if (heightCols.length > 0) {
-                const nh = [...heightCols].sort((a, b) => Math.abs(a.x + 8 - centerX) - Math.abs(b.x + 8 - centerX))[0];
-                if (Math.abs(nh.x + 8 - centerX) <= 22) hVal = nh.str;
+                nhTok = [...heightCols].sort(
+                  (a, b) =>
+                    Math.abs(a.x + (a.w || 16) / 2 - centerX) -
+                    Math.abs(b.x + (b.w || 16) / 2 - centerX)
+                )[0];
+                if (Math.abs(nhTok.x + (nhTok.w || 16) / 2 - centerX) <= 22) hVal = nhTok.str;
               }
+
               let styleVal = '';
               if (styleTokens.length > 0) {
-                const stCand = styleTokens.filter((st) => st.x <= centerX + 25);
-                if (stCand.length > 0) styleVal = stCand[stCand.length - 1].str;
+                const colCenter = nhTok ? nhTok.x + (nhTok.w || 16) / 2 : centerX;
+                const stCand = [...styleTokens].sort((a, b) => {
+                  const aCenter = a.x + (a.w > 0 ? a.w / 2 : a.str.length * 2.5);
+                  const bCenter = b.x + (b.w > 0 ? b.w / 2 : b.str.length * 2.5);
+                  return Math.abs(aCenter - colCenter) - Math.abs(bCenter - colCenter);
+                })[0];
+                if (stCand) styleVal = stCand.str;
               }
+
+              let tiradorVal = '';
+              if (tiradorTokens.length > 0) {
+                const tCand = [...tiradorTokens].sort((a, b) => {
+                  const aC = a.x + (a.w > 0 ? a.w / 2 : 25);
+                  const bC = b.x + (b.w > 0 ? b.w / 2 : 25);
+                  return Math.abs(aC - centerX) - Math.abs(bC - centerX);
+                })[0];
+                if (tCand) tiradorVal = tCand.str;
+              }
+
               let pts = 0;
               if (ptsTokens.length > 0) {
-                const np = [...ptsTokens].sort((a, b) => Math.abs(a.x + 8 - centerX) - Math.abs(b.x + 8 - centerX))[0];
-                if (Math.abs(np.x + 8 - centerX) <= 20) pts = Number(np.str);
+                const np = [...ptsTokens].sort(
+                  (a, b) =>
+                    Math.abs(a.x + (a.w || 16) / 2 - centerX) -
+                    Math.abs(b.x + (b.w || 16) / 2 - centerX)
+                )[0];
+                if (Math.abs(np.x + (np.w || 16) / 2 - centerX) <= 20) pts = Number(np.str);
               }
+
+              const effectiveCat = sectionCat || currentCategory;
+              const cleanStyle = styleVal && !/TIRADOR/i.test(styleVal) ? normalizeTitle(styleVal) : '';
+              const dimsBody = [widthLabel, hVal, depthText.replace(/\s*cm$/i, '')]
+                .filter(Boolean)
+                .join(' x ');
+              const dims = dimsBody ? `${dimsBody} cm` : '';
+
               upsertPdfRow(rowsByRef, {
                 Referencia: ref,
-                Nombre: cleanStr(`${currentCategory}${styleVal ? ` · ${normalizeTitle(styleVal)}` : ''}${widthLabel ? ` · ${widthLabel}` : ''}${hVal ? ` x ${hVal} cm` : ''}`).slice(0, 175),
-                Categoría: currentCategory,
-                Medidas: [widthLabel, hVal ? `${hVal} cm` : ''].filter(Boolean).join(' x '),
+                Nombre: cleanStr(
+                  `${effectiveCat}${cleanStyle ? ` · ${cleanStyle}` : ''}${widthLabel ? ` · ${widthLabel}` : ''}${hVal ? ` x ${hVal} cm` : ''}`
+                ).slice(0, 175),
+                Categoría: effectiveCat,
+                Medidas: dims,
                 Puntos: pts,
                 'Precio (€)': '',
-                Suplementos: '',
+                Suplementos: tiradorVal ? normalizeTitle(tiradorVal) : '',
                 Accesorios: '',
-                Notas: `Importado de PDF (pág. ${p})`,
+                Notas: `Catálogo técnico Noa Rosamor (pág. ${p}).`,
               });
             }
           }
         } else {
           // List layout (Ref | Descripción | Puntos)
+          const refHeaderLines = lines.filter((l) => l.tokens.some((t) => /^Ref\.?$/i.test(t.str)));
           const sortedRefs = [...irOrNRefs].sort((a, b) => b.y - a.y);
           for (let ri = 0; ri < sortedRefs.length; ri++) {
             const rt = sortedRefs[ri];
@@ -373,26 +609,65 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
             const rowToks = hTokens.filter((t) => t !== rt && t.y <= upperB && t.y >= lowerB);
             const desc = cleanStr(
               rowToks
-                .filter((t) => t.x > rt.x + 15 && t.x < half.minX + 468 && !/^(TOTAL|P[ÁA]G)/i.test(t.str))
+                .filter(
+                  (t) =>
+                    t.x > rt.x + 15 &&
+                    t.x < half.minX + 475 &&
+                    !/^(TOTAL|P[ÁA]G)/i.test(t.str) &&
+                    !/^(COLOR BASE|1:\s*Casco)/i.test(t.str)
+                )
                 .sort((a, b) => b.y - a.y || a.x - b.x)
                 .map((t) => t.str)
                 .join(' ')
             );
             const rightNums = rowToks
-              .filter((t) => Math.abs(t.y - rt.y) <= 7 && t.x >= half.minX + 465 && /^\d{1,4}$/.test(t.str))
+              .filter(
+                (t) => Math.abs(t.y - rt.y) <= 7 && t.x >= half.minX + 472 && /^\d{1,4}$/.test(t.str)
+              )
               .sort((a, b) => a.x - b.x);
             const pts = rightNums.length > 0 ? Number(rightNums[rightNums.length - 1].str) : 0;
 
+            const closestRefHdr = [...refHeaderLines]
+              .filter((l) => l.y > rt.y + 4)
+              .sort((a, b) => a.y - b.y)[0];
+            let cat = currentCategory;
+            if (closestRefHdr) {
+              const titleAboveHdr = lines
+                .filter(
+                  (l) =>
+                    l.y > closestRefHdr.y + 4 &&
+                    l.y <= closestRefHdr.y + 32 &&
+                    l.tokens.some((t) => t.x < half.minX + 480)
+                )
+                .sort((a, b) => a.y - b.y)[0];
+              if (titleAboveHdr) {
+                const rawTitle = cleanStr(
+                  titleAboveHdr.tokens
+                    .filter(
+                      (t) =>
+                        !/^(MESITAS,?\s*C[ÓO]MODAS|Y XINFONIERS|CABEZALES|ARMARIOS|AUXILIARES|Y PANELES)$/i.test(
+                          t.str
+                        )
+                    )
+                    .map((t) => t.str)
+                    .join(' ')
+                )
+                  .replace(/\s*Ref\.?\s*Descripci[óo]n\s*Puntos.*$/i, '')
+                  .trim();
+                if (rawTitle.length >= 3) cat = normalizeTitle(rawTitle);
+              }
+            }
+
             upsertPdfRow(rowsByRef, {
               Referencia: ref,
-              Nombre: (desc || `${currentCategory} (${ref})`).slice(0, 175),
-              Categoría: currentCategory,
+              Nombre: (desc || `${cat} (${ref})`).slice(0, 175),
+              Categoría: cat,
               Medidas: extractDims(desc),
               Puntos: pts,
               'Precio (€)': '',
               Suplementos: '',
               Accesorios: '',
-              Notas: `Importado de PDF (pág. ${p})`,
+              Notas: `Catálogo técnico Noa Rosamor (pág. ${p}).`,
             });
           }
         }
@@ -407,7 +682,8 @@ export async function parsePdfTariffFile(file: File): Promise<ParsedExcelPreview
             if (/^\d+$/.test(code)) continue;
             const stripped = cleanStr(lineText.replace(rawCode, ' '));
             const numMatches = stripped.match(/\b\d{1,5}(?:[.,]\d{1,2})?\b/g) || [];
-            const lastNum = numMatches.length > 0 ? Number(numMatches[numMatches.length - 1].replace(',', '.')) : 0;
+            const lastNum =
+              numMatches.length > 0 ? Number(numMatches[numMatches.length - 1].replace(',', '.')) : 0;
             const hasEuro = /€|eur/i.test(lineText);
 
             upsertPdfRow(rowsByRef, {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { AuthModal } from './components/AuthModal';
 import { CalculatorsView } from './components/CalculatorsView';
 import { CommonErrorsView } from './components/CommonErrorsView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -12,8 +13,9 @@ import { WorkspaceBar } from './components/WorkspaceBar';
 import {
   auth,
   checkGoogleRedirectResult,
-  formatGoogleAuthError,
-  signInWithGoogle,
+  formatAuthError,
+  refreshCurrentUser,
+  resendVerificationEmail,
   signOutUser,
 } from './firebase';
 import {
@@ -48,6 +50,7 @@ import {
 
 function WorkspaceApp() {
   const [user, setUser] = useState<User | null>(null);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
   const [activeView, setActiveView] = useState<AppView>('tariffs');
@@ -63,25 +66,34 @@ function WorkspaceApp() {
   const [isLoadingCloud, setIsLoadingCloud] = useState(false);
 
   const [isExcelModalOpen, setIsExcelModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [preselectedErrorCategory, setPreselectedErrorCategory] =
     useState<ErrorCategoryId | null>(null);
   const [authMessage, setAuthMessage] = useState<string>('');
+  const [verificationFeedback, setVerificationFeedback] = useState<string>('');
+  const [isCheckingVerification, setIsCheckingVerification] = useState(false);
 
   useEffect(() => {
     void checkGoogleRedirectResult().catch((err) => {
-      setAuthMessage(formatGoogleAuthError(err));
+      setAuthMessage(formatAuthError(err, 'google'));
     });
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
+      setIsEmailVerified(Boolean(firebaseUser?.emailVerified));
       setAuthReady(true);
+      if (firebaseUser?.emailVerified) {
+        setAuthMessage('');
+        setVerificationFeedback('');
+      }
     });
     return unsub;
   }, []);
 
   const uid = user?.uid || null;
+  const canSyncCloud = Boolean(uid && isEmailVerified);
 
   useEffect(() => {
-    if (!authReady || !uid) {
+    if (!authReady || !uid || !isEmailVerified) {
       setExcelImports([]);
       setExcelItems([]);
       setOrders([]);
@@ -113,7 +125,7 @@ function WorkspaceApp() {
       unsubOrders();
       unsubIncidents();
     };
-  }, [authReady, uid]);
+  }, [authReady, uid, isEmailVerified]);
 
   const currentCatalogOrders = orders.filter((o) => o.catalogId === activeCatalog);
   const resolvedActiveOrder =
@@ -121,7 +133,7 @@ function WorkspaceApp() {
   const resolvedOrderId = resolvedActiveOrder?.id || null;
 
   useEffect(() => {
-    if (!authReady || !uid || !resolvedOrderId) {
+    if (!authReady || !uid || !isEmailVerified || !resolvedOrderId) {
       setActiveOrderLines([]);
       return;
     }
@@ -129,38 +141,74 @@ function WorkspaceApp() {
       setActiveOrderLines(lines)
     );
     return unsubLines;
-  }, [authReady, uid, resolvedOrderId]);
+  }, [authReady, uid, isEmailVerified, resolvedOrderId]);
 
-  const handleSignIn = async () => {
+  const handleOpenSignInModal = () => {
     setAuthMessage('');
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthMessage(formatGoogleAuthError(err));
-    }
+    setIsAuthModalOpen(true);
   };
 
   const handleSignOut = async () => {
+    setVerificationFeedback('');
+    setAuthMessage('');
     await signOutUser();
+  };
+
+  const handleSendVerification = async () => {
+    if (!user) return;
+    setVerificationFeedback('');
+    setIsCheckingVerification(true);
+    try {
+      await resendVerificationEmail(user);
+      setVerificationFeedback(
+        `Correo de verificación enviado a ${user.email}. Ábrelo y pulsa "Ya lo verifiqué".`
+      );
+    } catch (err) {
+      setAuthMessage(formatAuthError(err, 'email'));
+    } finally {
+      setIsCheckingVerification(false);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    setVerificationFeedback('');
+    setIsCheckingVerification(true);
+    try {
+      const refreshed = await refreshCurrentUser();
+      const verified = Boolean(refreshed?.emailVerified);
+      setIsEmailVerified(verified);
+      if (verified) {
+        setAuthMessage('');
+        setVerificationFeedback('');
+      } else {
+        setVerificationFeedback(
+          'El correo aún aparece pendiente de verificación. Revisa tu bandeja de entrada o spam.'
+        );
+      }
+    } catch (err) {
+      setAuthMessage(formatAuthError(err, 'email'));
+    } finally {
+      setIsCheckingVerification(false);
+    }
   };
 
   const handleCatalogChange = (nextCatalog: CatalogId) => {
     setActiveCatalog(nextCatalog);
-    if (uid) {
+    if (uid && isEmailVerified) {
       void saveUserPreferences(uid, nextCatalog, activeZone);
     }
   };
 
   const handleZoneChange = (nextZone: ZoneId) => {
     setActiveZone(nextZone);
-    if (uid) {
+    if (uid && isEmailVerified) {
       void saveUserPreferences(uid, activeCatalog, nextZone);
     }
   };
 
   const handlePrimaryTopAction = () => {
-    if (!uid) {
-      void handleSignIn();
+    if (!canSyncCloud) {
+      handleOpenSignInModal();
       return;
     }
     setActiveView('orders');
@@ -172,7 +220,7 @@ function WorkspaceApp() {
     sheetName: string,
     items: Omit<CatalogItem, 'id'>[]
   ) => {
-    if (!uid) return;
+    if (!uid || !isEmailVerified) return;
     await importExcelBatch(uid, catalogId, fileName, sheetName, items);
     setActiveCatalog(catalogId);
   };
@@ -180,8 +228,8 @@ function WorkspaceApp() {
   const handleAddLineToActiveOrder = async (
     line: Omit<OrderLine, 'id' | 'ownerId' | 'orderId'>
   ) => {
-    if (!uid) {
-      await handleSignIn();
+    if (!uid || !isEmailVerified) {
+      handleOpenSignInModal();
       return;
     }
     let targetOrderId = resolvedOrderId;
@@ -197,12 +245,19 @@ function WorkspaceApp() {
     await addOrderLine(uid, targetOrderId, line);
   };
 
+  const providerLabel = user?.providerData?.some((p) => p.providerId === 'google.com')
+    ? 'Google'
+    : user
+    ? 'Usuario y contraseña'
+    : null;
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
       <TopBar
         activeView={activeView}
         onNavigate={setActiveView}
-        isAuthenticated={Boolean(uid)}
+        isAuthenticated={canSyncCloud}
+        hasPendingVerification={Boolean(uid && !isEmailVerified)}
         onPrimaryAction={handlePrimaryTopAction}
       />
 
@@ -212,11 +267,48 @@ function WorkspaceApp() {
         activeZone={activeZone}
         onZoneChange={handleZoneChange}
         userEmail={user?.email || null}
+        userDisplayName={user?.displayName || null}
+        providerLabel={providerLabel}
+        isEmailVerified={isEmailVerified}
         authReady={authReady}
-        onSignIn={handleSignIn}
+        onSignIn={handleOpenSignInModal}
         onSignOut={handleSignOut}
         activeOrderCode={resolvedActiveOrder?.orderCode || null}
       />
+
+      {uid && !isEmailVerified && (
+        <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4">
+          <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="font-semibold">
+                Sesión iniciada como <span className="font-mono">{user?.email}</span> (verificación pendiente)
+              </p>
+              <p className="text-amber-900">
+                {verificationFeedback ||
+                  'Verifica tu correo electrónico para activar la sincronización en la nube de pedidos, tarifas e incidencias.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isCheckingVerification}
+                onClick={handleSendVerification}
+                className="px-3 py-1.5 font-semibold bg-white border border-amber-400 text-amber-950 rounded hover:bg-amber-100 disabled:opacity-60 cursor-pointer"
+              >
+                Enviar enlace de verificación
+              </button>
+              <button
+                type="button"
+                disabled={isCheckingVerification}
+                onClick={handleRefreshVerification}
+                className="px-3 py-1.5 font-semibold bg-[#0369A1] text-white rounded hover:bg-[#075985] disabled:opacity-60 cursor-pointer"
+              >
+                {isCheckingVerification ? 'Comprobando...' : 'Ya lo verifiqué'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {authMessage && (
         <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4">
@@ -243,7 +335,7 @@ function WorkspaceApp() {
             isLoadingCloud={isLoadingCloud}
             onOpenExcelModal={() => setIsExcelModalOpen(true)}
             onDeleteImport={async (importId) => {
-              if (uid) await deleteExcelImport(uid, importId);
+              if (uid && isEmailVerified) await deleteExcelImport(uid, importId);
             }}
             onAddLineToActiveOrder={handleAddLineToActiveOrder}
             activeOrderCode={resolvedActiveOrder?.orderCode || null}
@@ -271,11 +363,11 @@ function WorkspaceApp() {
             orders={orders}
             activeOrderId={resolvedOrderId}
             activeOrderLines={activeOrderLines}
-            isAuthenticated={Boolean(uid)}
-            onRequestSignIn={handleSignIn}
+            isAuthenticated={canSyncCloud}
+            onRequestSignIn={handleOpenSignInModal}
             onSelectOrder={setActiveOrderId}
             onCreateOrder={async (data) => {
-              if (!uid) return;
+              if (!uid || !isEmailVerified) return;
               const createdId = await createOrder(uid, {
                 ...data,
                 catalogId: activeCatalog,
@@ -285,7 +377,7 @@ function WorkspaceApp() {
             }}
             onUpdateOrder={updateOrder}
             onDeleteOrder={async (orderId) => {
-              if (uid) await deleteOrder(uid, orderId);
+              if (uid && isEmailVerified) await deleteOrder(uid, orderId);
             }}
             onDeleteOrderLine={deleteOrderLine}
           />
@@ -295,11 +387,11 @@ function WorkspaceApp() {
           <IncidentsView
             activeCatalog={activeCatalog}
             incidents={incidents}
-            isAuthenticated={Boolean(uid)}
+            isAuthenticated={canSyncCloud}
             preselectedCategory={preselectedErrorCategory}
-            onRequestSignIn={handleSignIn}
+            onRequestSignIn={handleOpenSignInModal}
             onCreateIncident={async (input) => {
-              if (uid) await createIncident(uid, input);
+              if (uid && isEmailVerified) await createIncident(uid, input);
             }}
             onResolveIncident={async (id) => {
               await resolveIncident(id);
@@ -313,9 +405,19 @@ function WorkspaceApp() {
         isOpen={isExcelModalOpen}
         onClose={() => setIsExcelModalOpen(false)}
         activeCatalog={activeCatalog}
-        isAuthenticated={Boolean(uid)}
-        onRequestSignIn={handleSignIn}
+        isAuthenticated={canSyncCloud}
+        onRequestSignIn={handleOpenSignInModal}
         onConfirmImport={handleConfirmExcelImport}
+      />
+
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        currentUser={user}
+        onUserVerified={(verifiedUser) => {
+          setUser(verifiedUser);
+          setIsEmailVerified(Boolean(verifiedUser.emailVerified));
+        }}
       />
     </div>
   );

@@ -137,14 +137,14 @@ export const IncidentsView: React.FC<IncidentsViewProps> = ({
           Registro de incidencias y balance de los viernes
         </h1>
         <p className="text-sm text-slate-600 max-w-lg mx-auto">
-          Inicia sesión con Google para guardar cada incidencia, su causa raíz y la solución aplicada, y analizar cada viernes qué errores disminuyen o se repiten.
+          Inicia sesión con tu usuario y contraseña o con Google para guardar cada incidencia, su causa raíz y la solución aplicada, y analizar cada viernes qué errores disminuyen o se repiten.
         </p>
         <button
           type="button"
           onClick={onRequestSignIn}
           className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0369A1] rounded-md hover:bg-[#075985] cursor-pointer"
         >
-          Iniciar sesión con Google
+          Opciones de inicio de sesión
         </button>
       </div>
     );

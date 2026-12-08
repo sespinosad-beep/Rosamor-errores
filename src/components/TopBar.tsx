@@ -6,6 +6,7 @@ interface TopBarProps {
   activeView: AppView;
   onNavigate: (view: AppView) => void;
   isAuthenticated: boolean;
+  hasPendingVerification?: boolean;
   onPrimaryAction: () => void;
 }
 
@@ -21,6 +22,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeView,
   onNavigate,
   isAuthenticated,
+  hasPendingVerification = false,
   onPrimaryAction,
 }) => {
   return (
@@ -71,7 +73,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={onPrimaryAction}
             className="px-4 py-2 text-sm font-semibold text-white bg-[#0369A1] rounded-md hover:bg-[#075985] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {isAuthenticated ? 'Nuevo pedido' : 'Conectar nube'}
+            {isAuthenticated
+              ? 'Nuevo pedido'
+              : hasPendingVerification
+              ? 'Verificar acceso'
+              : 'Iniciar sesión'}
           </button>
         </div>
       </div>

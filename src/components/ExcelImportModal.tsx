@@ -340,7 +340,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           <p className="text-xs text-slate-600">
             {isAuthenticated
               ? 'Se guardarán todas las referencias en tu nube privada bajo el catálogo elegido.'
-              : 'Inicia sesión con Google para guardar tus tarifas Excel o PDF en la nube.'}
+              : 'Inicia sesión con usuario y contraseña o con Google para guardar tus tarifas Excel o PDF en la nube.'}
           </p>
           <div className="flex items-center gap-3">
             <button

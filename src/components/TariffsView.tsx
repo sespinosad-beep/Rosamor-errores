@@ -184,10 +184,11 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
       extraPoints: extraPointsEstimate,
       ledSelected: activeConfig.wantsLed ? activeConfig.ledOptionLabel : 'Sin LED confirmado',
       hangingHardware: activeConfig.wantsHangingHardware,
-      isSpecialCut: activeConfig.isSpecialOrCut,
-      cutBodyDetail: activeConfig.isSpecialOrCut
-        ? `Cuerpo a cortar: ${activeConfig.cutBodySide || 'Por especificar'}`
-        : undefined,
+      isSpecialCut: traits.isSpecialCutCandidate && activeConfig.isSpecialOrCut,
+      cutBodyDetail:
+        traits.isSpecialCutCandidate && activeConfig.isSpecialOrCut
+          ? `Cuerpo a cortar: ${activeConfig.cutBodySide || 'Por especificar'}`
+          : undefined,
       hasDrawerDivider: activeConfig.hasDrawerDivider,
       shelfDepthCm,
       isSlidingWardrobe: traits.isSlidingWardrobe,
@@ -692,9 +693,9 @@ export const TariffsView: React.FC<TariffsViewProps> = ({
                   </div>
                 )}
 
-                {activeConfig.isSpecialOrCut && (
+                {traits.isSpecialCutCandidate && activeConfig.isSpecialOrCut && (
                   <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                    <span className="font-semibold text-red-700">Cuerpo a cortar:</span>
+                    <span className="font-semibold text-red-700">Cuerpo a cortar (armario):</span>
                     {(['izquierdo', 'central', 'derecho', 'especial'] as const).map((side) => (
                       <button
                         key={side}
